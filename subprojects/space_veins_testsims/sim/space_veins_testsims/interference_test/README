@@ -1,0 +1,134 @@
+# General
+
+To run this simulation, execute the script `runall`.
+
+This simulation requires sumo-launchd to be running.
+
+# Test 0
+## Stations
+- satellite 0 above the minElevationAngle
+- satellite 1 above the minElevationAngle
+- SatCar C
+
+## Parameters
+- ignoreInterference == True
+
+## What happens
+satellite 0 and satellite 1 transmit a packets such that the packet from satellite 0 arrives at the SatCar first.
+While SatCar C receives satellite 0's transmission, a packet transmission from satellite 1 reaches SatCar C.
+As ignoreInterference == True, SatCar C should receive satellite 0's transmission.
+ignoreInterference == True, does not mean that every packet is received.
+The first transmission is considered as reception while the second transmission is considered as interference.
+This is why the SatCar only receives the first packet and not both.
+
+## Expected outcome
+- SatCar C receives the packet from satellite 0 but not from satellite 1
+### expected values
+- SatCar C: expectedReceivedPackets: 1, expectedSentPackets: 0
+- satellite 0: expectedReceivedPackets: 0, expectedSentPackets: 1
+- satellite 1: expectedReceivedPackets: 0, expectedSentPackets: 1
+
+# Test 1
+## Stations
+- satellite 0 above the minElevationAngle
+- satellite 1 above the minElevationAngle
+- SatCar C
+
+## Parameters
+- ignoreInterference == False
+
+## What happens
+satellite 0 and satellite 1 transmit a packets such that the packet from satellite 0 arrives at the SatCar first.
+While SatCar C receives satellite 0's transmission, a packet transmission from satellite 1 reaches SatCar C.
+As ignoreInterference == False, SatCar C does not receive any transmission.
+
+## Expected outcome
+- SatCar C does not receive any transmission
+### expected values
+- SatCar C: expectedReceivedPackets: 0, expectedSentPackets: 0
+- satellite 0: expectedReceivedPackets: 0, expectedSentPackets: 1
+- satellite 1: expectedReceivedPackets: 0, expectedSentPackets: 1
+
+# Test 2
+## Stations
+- satellite 0 above the minElevationAngle
+- satellite 1 below the minElevationAngle but above the horizon
+- SatCar C
+
+## Parameters
+- ignoreInterference == True
+
+## What happens
+satellite 0 and satellite 1 transmit a packets such that the packet from satellite 0 arrives at the SatCar first.
+While SatCar C receives satellite 0's transmission, a packet transmission from satellite 1 reaches SatCar C.
+
+## Expected outcome
+- SatCar C receives the packet from satellite 0 but not from satellite 1
+- There should be no interference at all as satellite 1 is below the minElevationAngle
+### expected values
+- SatCar C: expectedReceivedPackets: 1, expectedSentPackets: 0
+- satellite 0: expectedReceivedPackets: 0, expectedSentPackets: 1
+- satellite 1: expectedReceivedPackets: 0, expectedSentPackets: 1
+
+# Test 3
+## Stations
+- satellite 0 above the minElevationAngle
+- satellite 1 below the minElevationAngle but above the horizon
+- SatCar C
+
+## Parameters
+- ignoreInterference == False
+
+## What happens
+satellite 0 and satellite 1 transmit a packets such that the packet from satellite 0 arrives at the SatCar first.
+While SatCar C receives satellite 0's transmission, a packet transmission from satellite 1 reaches SatCar C.
+
+## Expected outcome
+- SatCar C receives the packet from satellite 0 but not from satellite 1
+- There should be no interference at all as satellite 1 is below the minElevationAngle
+### expected values
+- SatCar C: expectedReceivedPackets: 1, expectedSentPackets: 0
+- satellite 0: expectedReceivedPackets: 0, expectedSentPackets: 1
+- satellite 1: expectedReceivedPackets: 0, expectedSentPackets: 1
+
+# Test 4
+## Stations
+- satellite 0 above the minElevationAngle
+- satellite 1 below the minElevationAngle and below the horizon
+- SatCar C
+
+## Parameters
+- ignoreInterference == True
+
+## What happens
+satellite 0 and satellite 1 transmit a packets such that the packet from satellite 0 arrives at the SatCar first.
+While SatCar C receives satellite 0's transmission, a packet transmission from satellite 1 reaches SatCar C.
+
+## Expected outcome
+- SatCar C receives the packet from satellite 0 but not from satellite 1
+- There should be no interference at all as satellite 1 is below the minElevationAngle
+### expected values
+- SatCar C: expectedReceivedPackets: 1, expectedSentPackets: 0
+- satellite 0: expectedReceivedPackets: 0, expectedSentPackets: 1
+- satellite 1: expectedReceivedPackets: 0, expectedSentPackets: 1
+
+# Test 5
+## Stations
+- satellite 0 above the minElevationAngle
+- satellite 1 below the minElevationAngle and below the horizon
+- SatCar C
+
+## Parameters
+- ignoreInterference == False
+
+## What happens
+satellite 0 and satellite 1 transmit a packets such that the packet from satellite 0 arrives at the SatCar first.
+While SatCar C receives satellite 0's transmission, a packet transmission from satellite 1 reaches SatCar C.
+
+## Expected outcome
+- SatCar C receives the packet from satellite 0 but not from satellite 1
+- There should be no interference at all as satellite 1 is below the minElevationAngle
+### expected values
+- SatCar C: expectedReceivedPackets: 1, expectedSentPackets: 0
+- satellite 0: expectedReceivedPackets: 0, expectedSentPackets: 1
+- satellite 1: expectedReceivedPackets: 0, expectedSentPackets: 1

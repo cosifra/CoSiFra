@@ -1,0 +1,8 @@
+# General
+
+To run this simulation, execute the script `runall`.
+
+This simulation requires sumo-launchd to be running.
+
+This test runs a simulation for over two days and compares the computed julian dates in space_Veins with reference values from:
+https://ssd.jpl.nasa.gov/tools/jdc/#/cd
