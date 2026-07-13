@@ -1,0 +1,157 @@
+# singularity-space_veins -- Singularity container for quickly building and running space_Veins simulations anywhere
+#
+# Copyright (C) 2020 Christoph Sommer <sommer@cms-labs.org>
+# Copyright (C) 2022 Mario Franke <research@m-franke.net>
+#
+# Documentation for these modules is at http://veins.car2x.org/ or https://sat.car2x.org/
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 2 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program; if not, write to the Free Software
+# Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+#
+
+bootstrap: docker-archive
+From: ../.devcontainer/space_veins-0.0-XXXXXXX.tar
+
+%labels
+    Author sommer@cms-labs.org research@m-franke.net
+    Version 0.0-XXXXXXX
+
+%help
+    Singularity container for quickly building and running space_veins simulations anywhere.
+    Tested with SingularityCE 4.1.5
+
+    Run this container with its `--help` option for details:
+    ```
+    singularity run singularity-space_veins.sif --help
+    ```
+
+%setup
+    # create stub hosts file contents (necessary for resolving "localhost" if network isolation is turned on)
+    test -s "${SINGULARITY_ROOTFS}/etc/hosts" || echo '127.0.0.1\tlocalhost' >> "${SINGULARITY_ROOTFS}/etc/hosts"
+
+%post
+    # make sure that /opt/docker-env.sh is sourced for every shell (bash, zsh, ...)
+    # /opt/docker-env.sh has to be sourced after /.singularity.d/env/10-docker2singularity.sh sucht that $PATH is set correctly
+    ln -sf /opt/docker-env.sh /.singularity.d/env/11-docker-env.sh
+
+    # Set OMNeT++ IDE error log to $HOME/omnetpp_error.log because the installation location is a read-only file system.
+    OPP_LONG_VERSION=$(cat /opt/omnetpp/Version)
+    OPP_VERSION=$(echo $OPP_LONG_VERSION | cut -d'-' -f2)
+    echo $OPP_VERSION
+    case "$OPP_VERSION" in
+    5.7)
+        OPP_IDE_START_SCRIPT=/opt/omnetpp/bin/omnetpp
+        ;;
+    6.*)
+        OPP_IDE_START_SCRIPT=/opt/omnetpp/bin/opp_ide
+        ;;
+    *)
+        echo "Unsupported OMNeT++ version"
+    esac
+    sed -i 's/\t\$IDEDIR\/\${LAUNCHER} "\$@" \$DEFAULT_WORKSPACE_ARGS 2>\$IDEDIR\/error\.log &/\t\$IDEDIR\/\${LAUNCHER} "\$@" \$DEFAULT_WORKSPACE_ARGS 2>\$HOME\/.opp_ide_error\.log \&/g' $OPP_IDE_START_SCRIPT
+
+    # help text
+    mkdir -p /opt/singularity-space_veins
+    echo "This singularity container is build from the space_Veins Dev Container." >> /opt/singularity-space_veins/help.txt
+    echo "" >> /opt/singularity-space_veins/help.txt
+    echo "Its runscript will simply run the given command;" >> /opt/singularity-space_veins/help.txt
+    echo "- optionally in parallel to sumo-launchd.py (runscript --launchd option);" >> /opt/singularity-space_veins/help.txt
+    echo "- optionally after changing to a given directory (runscript --chdir option)." >> /opt/singularity-space_veins/help.txt
+    echo "" >> /opt/singularity-space_veins/help.txt
+    echo "For example, to compile and run the space_Veins example simulation, you would run the following:" >> /opt/singularity-space_veins/help.txt
+    echo "./singularity-space_veins.sh /workspace/space_veins -- make makefiles" >> /opt/singularity-space_veins/help.txt
+    echo "./singularity-space_veins.sh /workspace/space_veins -- make -j4" >> /opt/singularity-space_veins/help.txt
+    echo "./singularity-space_veins.sh /workspace/space_veins/examples/space_veins --launchd -- ./run -u Cmdenv" >> /opt/singularity-space_veins/help.txt
+
+    # script for singularity-space_veins
+    mkdir -p /opt/singularity-space_veins
+    echo '#!/bin/bash' > /opt/singularity-space_veins/run-with-launchd.sh
+    echo 'set -e' >> /opt/singularity-space_veins/run-with-launchd.sh
+    echo 'username=$(whoami)' >> /opt/singularity-space_veins/run-with-launchd.sh
+    echo '/workspace/space_veins/lib/veins/bin/veins_launchd -d --port $1 --pidfile /tmp/${username}-sumo-launchd.pid --logfile /tmp/${username}-sumo-launchd.log' >> /opt/singularity-space_veins/run-with-launchd.sh
+    echo 'trap "kill $(cat /tmp/${username}-sumo-launchd.pid)" EXIT' >> /opt/singularity-space_veins/run-with-launchd.sh
+    echo 'shift' >> /opt/singularity-space_veins/run-with-launchd.sh
+    echo '"$@"' >> /opt/singularity-space_veins/run-with-launchd.sh
+    chmod a+x /opt/singularity-space_veins/run-with-launchd.sh
+
+%runscript
+    #
+    # singularity-space_veins -- Singularity container for quickly building and running Veins simulations anywhere
+    # Copyright (C) 2020 Christoph Sommer <sommer@cms-labs.org>
+    #
+    # Documentation for these modules is at http://veins.car2x.org/
+    #
+    # SPDX-License-Identifier: GPL-2.0-or-later
+    #
+    # This program is free software; you can redistribute it and/or modify
+    # it under the terms of the GNU General Public License as published by
+    # the Free Software Foundation; either version 2 of the License, or
+    # (at your option) any later version.
+    #
+    # This program is distributed in the hope that it will be useful,
+    # but WITHOUT ANY WARRANTY; without even the implied warranty of
+    # MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    # GNU General Public License for more details.
+    #
+    # You should have received a copy of the GNU General Public License
+    # along with this program; if not, write to the Free Software
+    # Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+    #
+
+    set -e
+
+    WITH_LAUNCHD=0
+    LAUNCHD_PORT="${LAUNCHD_PORT:-9999}"
+    GETOPT_RESULT=$(getopt --name "singularity-space_veins runscript" --options vhc:l: --longoptions version,help,chdir:,launchd: -- "$@")
+    eval set -- "$GETOPT_RESULT"
+    while true; do
+        case "$1" in
+        -v | --version)
+            cat /opt/singularity-space_veins/version.txt
+            exit 0
+            ;;
+        -h | --help)
+            cat /opt/singularity-space_veins/help.txt
+            exit 0
+            ;;
+        -c | --chdir)
+            shift
+            cd "$1"
+            ;;
+        -l | --launchd)
+            WITH_LAUNCHD=1
+            shift
+            LAUNCHD_PORT="$1"
+            ;;
+        --)
+            shift
+            break
+            ;;
+        esac
+        shift
+    done
+
+    # Make sure that we should actually run something
+    test "$#" -ge 1 || (echo "singularity-space_veins runscript: No command line to execute. For more information, run this container with its '--help' option."; exit 1)
+
+    case "$WITH_LAUNCHD" in
+    0)
+        exec "$@"
+        ;;
+    1)
+        exec /opt/singularity-space_veins/run-with-launchd.sh "$LAUNCHD_PORT" "$@"
+        ;;
+    esac

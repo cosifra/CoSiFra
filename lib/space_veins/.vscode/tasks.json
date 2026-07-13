@@ -1,0 +1,208 @@
+//
+// Copyright (C) 2023 Christoph Sommer <sommer@cms-labs.org>
+//
+// Documentation for these modules is at http://veins.car2x.org/
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program; if not, write to the Free Software
+// Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+//
+
+// The following list shows changes made by Mario Franke
+// Copyright (C) 2023 Mario Franke <research@m-franke.net>
+// Documentation for space_Veins is at http://sat.car2x.org/
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// 2023-11-27 adapt veins_launchd command
+//            add `make cleanall` task
+//            add `make makefiles` task
+//            change dependency of task `build all` from `run configure` to `run make makefiles`
+//            delete `run configure` task
+//
+// 2024-11-12 Add detail labels
+//            time build all command
+//
+// 2026-07-09 add tasks to compile space_Veins testsims
+
+{
+    // See https://go.microsoft.com/fwlink/?LinkId=733558
+    // for the documentation about the tasks.json format
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "run make makefiles",
+            "detail": "make makefiles",
+            "type": "shell",
+            "command": "make makefiles",
+            "args": [],
+            "group": "build",
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated"
+            }
+        },
+        {
+            "label": "run make makefiles (subprojects/space_veins_testsims)",
+            "detail": "make makefiles in subprojects/space_veins_testsims)",
+            "type": "shell",
+            "command": "make makefiles",
+            "args": [],
+            "options": {
+                "cwd": "${workspaceFolder}/subprojects/space_veins_testsims"
+            },
+            "group": "build",
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated"
+            }
+        },
+        {
+            "label": "recreate compile database",
+            "detail": "bear -- make all -j <nproc> MODE=debug",
+            "type": "shell",
+            "dependsOn": [
+                "run make cleanall"
+            ],
+            "command": "bear",
+            "args": [
+                "--",
+                "make",
+                "all",
+                "-j$(nproc)",
+                "MODE=debug"
+            ],
+            "group": "build",
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated"
+            }
+        },
+        {
+            "label": "build all",
+            "detail": "Build space_Veins and its test simulations",
+            "type": "shell",
+            "dependsOn": [
+                "build space_Veins",
+                "build space_Veins test simulations"
+            ],
+            "command": "time",
+            "args": [
+                "bear",
+                "--append",
+                "--",
+                "make",
+                "all",
+                "-j$(nproc)"
+            ],
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "presentation": {
+                "reveal": "silent",
+                "panel": "dedicated"
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "build space_Veins",
+            "detail": "time bear --append -- make all -j <nproc>",
+            "type": "shell",
+            "command": "time",
+            "args": [
+                "bear",
+                "--append",
+                "--",
+                "make",
+                "all",
+                "-j$(nproc)"
+            ],
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "presentation": {
+                "reveal": "silent",
+                "panel": "dedicated"
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "build space_Veins test simulations",
+            "detail": "cd subprojects/space_veins_testsims && time bear --append -- make all -j <nproc>",
+            "type": "shell",
+            "command": "time",
+            "args": [
+                "bear",
+                "--append",
+                "--",
+                "make",
+                "all",
+                "-j$(nproc)"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}/subprojects/space_veins_testsims"
+            },
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "presentation": {
+                "reveal": "silent",
+                "panel": "dedicated"
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "run make clean",
+            "detail": "make clean",
+            "type": "shell",
+            "command": "make clean",
+            "args": [],
+            "group": "build",
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated"
+            }
+        },
+        {
+            "label": "run make cleanall",
+            "detail": "make cleanall",
+            "type": "shell",
+            "command": "make cleanall",
+            "args": [],
+            "group": "build",
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated"
+            }
+        },
+        {
+            "label": "run veins_launchd",
+            "detail": "./lib/veins/bin/veins_launchd -vvv",
+            "type": "shell",
+            "command": "./lib/veins/bin/veins_launchd",
+            "args": [
+                "-vvv"
+            ],
+            "group": "build",
+            "isBackground": true,
+            "presentation": {
+                "reveal": "silent",
+                "panel": "dedicated"
+            }
+        }
+    ]
+}
