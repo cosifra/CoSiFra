@@ -27,7 +27,7 @@
 # on windows, special care is needed for linking
 # adapted from INET Framework (inet-4.2.2) makefrag
 #
-ifeq ($(PLATFORM),win32.x86_64)
+ifneq (,$(findstring win32,$(PLATFORM)))
   #
   # on windows we have to link with the ws2_32 (winsock2) library as it is no longer added
   # to the omnetpp system libraries by default (as of OMNeT++ 5.1)
@@ -65,3 +65,8 @@ endif
 ifeq ($(WITH_OSG), yes)
   OMNETPP_LIBS += $(OSG_LIBS)
 endif
+
+# Link to gRPC and run protoc.
+PROTO_IN_PATH  := veins_server
+PROTO_OUT_PATH := veins_server
+include use_grpc.mk

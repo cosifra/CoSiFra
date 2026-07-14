@@ -15,3 +15,5 @@ $(info *** LINKING with:)
 $(info $(SHLIB_LD) -o $O/$(TARGET) $(AS_NEEDED_OFF) $(WHOLE_ARCHIVE_ON) $(LIBS) $(WHOLE_ARCHIVE_OFF) $(OMNETPP_LIBS) $(LDFLAGS))
 $(info Building...)
 endif
+
+include grpc_flags.mk

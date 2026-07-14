@@ -40,7 +40,7 @@ using namespace veins::TraCIConstants;
 
 namespace veins {
 
-struct traci2omnet_functor : public std::unary_function<TraCICoord, Coord> {
+struct traci2omnet_functor : public unary_function<TraCICoord, Coord> {
     traci2omnet_functor(const TraCIConnection& owner)
         : owner(owner)
     {
@@ -74,11 +74,10 @@ TraCIConnection::Result::Result(bool success, bool not_impl, std::string message
 {
 }
 
-TraCIConnection::TraCIConnection(cComponent* owner, void* ptr)
+TraCIConnection::TraCIConnection(cComponent* owner)
     : HasLogProxy(owner)
-    , socketPtr(ptr)
 {
-    ASSERT(socketPtr);
+
 }
 
 TraCIConnection::~TraCIConnection()
@@ -89,65 +88,9 @@ TraCIConnection::~TraCIConnection()
     }
 }
 
-TraCIConnection* TraCIConnection::connect(cComponent* owner, const char* host, int port)
+TraCIConnection* TraCIConnection::connect(cComponent* owner)
 {
-    EV_STATICCONTEXT;
-    EV_INFO << "TraCIScenarioManager connecting to TraCI server" << endl;
-
-    if (initsocketlibonce() != 0) throw cRuntimeError("Could not init socketlib");
-
-    in_addr addr;
-    struct hostent* host_ent;
-    struct in_addr saddr;
-
-    saddr.s_addr = inet_addr(host);
-    if (saddr.s_addr != static_cast<unsigned int>(-1)) {
-        addr = saddr;
-    }
-    else if ((host_ent = gethostbyname(host))) {
-        addr = *((struct in_addr*) host_ent->h_addr_list[0]);
-    }
-    else {
-        throw cRuntimeError("Invalid TraCI server address: %s", host);
-        return nullptr;
-    }
-
-    sockaddr_in address;
-    sockaddr* address_p = (sockaddr*) &address;
-    memset(address_p, 0, sizeof(address));
-    address.sin_family = AF_INET;
-    address.sin_port = htons(port);
-    address.sin_addr.s_addr = addr.s_addr;
-
-    SOCKET* socketPtr = new SOCKET();
-    for (int tries = 1; tries <= 10; ++tries) {
-        *socketPtr = ::socket(AF_INET, SOCK_STREAM, 0);
-        if (*socketPtr == INVALID_SOCKET) throw cRuntimeError("Could not create socket to connect to TraCI server");
-        if (::connect(*socketPtr, address_p, sizeof(address)) >= 0) break;
-        closesocket(socket(socketPtr));
-
-        std::stringstream ss;
-        ss << "Could not connect to TraCI server; error message: " << sock_errno() << ": " << strerror(sock_errno());
-        std::string msg = ss.str();
-
-        int sleepDuration = tries * .25 + 1;
-
-        if (tries >= 10) {
-            throw cRuntimeError("%s", msg.c_str());
-        }
-        else if (tries == 3) {
-            EV_WARN << msg << " -- Will retry in " << sleepDuration << " second(s)." << std::endl;
-        }
-
-        sleep(sleepDuration);
-    }
-
-    {
-        int x = 1;
-        ::setsockopt(*socketPtr, IPPROTO_TCP, TCP_NODELAY, (const char*) &x, sizeof(x));
-    }
-
-    return new TraCIConnection(owner, socketPtr);
+    return new TraCIConnection(owner);
 }
 
 TraCIBuffer TraCIConnection::query(uint8_t commandId, const TraCIBuffer& buf, Result* result)

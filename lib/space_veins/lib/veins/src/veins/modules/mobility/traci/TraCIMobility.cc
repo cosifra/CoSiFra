@@ -175,6 +175,8 @@ void TraCIMobility::preInitialize(std::string external_id, const Coord& position
 
 void TraCIMobility::nextPosition(const Coord& position, std::string road_id, double speed, Heading heading, VehicleSignalSet signals)
 {
+    EV_INFO << "updating module position in TraCIMobility using BaseMobility" << std::endl;
+
     EV_DEBUG << "nextPosition " << position.x << " " << position.y << " " << road_id << " " << speed << " " << heading << std::endl;
     isPreInitialized = false;
     this->roadPosition = position;

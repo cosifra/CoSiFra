@@ -26,12 +26,15 @@
 #include <string>
 #include <stdint.h>
 
+
 #include "veins/modules/mobility/traci/TraCIColor.h"
 #include "veins/base/utils/Coord.h"
 #include "veins/modules/mobility/traci/TraCICoord.h"
 #include "veins/modules/mobility/traci/TraCIConnection.h"
 #include "veins/modules/world/traci/trafficLight/TraCITrafficLightProgram.h"
 #include "veins/modules/utility/HasLogProxy.h"
+#include "veins/modules/interface/Request.h"
+#include "../../../../veins_server/GrpcControlledScheduler.h"
 
 namespace veins {
 
@@ -90,7 +93,7 @@ public:
         return versionConfig.timeStepCmd;
     }
 
-    std::pair<TraCICoord, TraCICoord> initNetworkBoundaries(int margin);
+    std::pair<TraCICoord, TraCICoord> initNetworkBoundaries(double x1, double y1, double x2, double y2, int margin);
 
     /**
      * Convert Cartesian coordination to road map position
@@ -454,6 +457,10 @@ public:
 
     // Polygon methods
     std::list<std::string> getPolygonIds();
+    void requestGetAllPolygonShapeAndType(std::string requestId);
+    void requestGetAllLaneShape(std::string requestId);
+    void requestGetNetworkBoundaries(std::string requestId);
+    void requestAddPolygon(std::string polyId, std::string polyType, const TraCIColor& color, bool filled, int32_t layer, const std::list<Coord>& points);
     void addPolygon(std::string polyId, std::string polyType, const TraCIColor& color, bool filled, int32_t layer, const std::list<Coord>& points);
     class VEINS_API Polygon {
     public:
@@ -605,6 +612,7 @@ public:
          * Track the vehicle identified by vehicleId in the Sumo GUI.
          */
         void trackVehicle(std::string vehicleId);
+       
 
     protected:
         TraCICommandInterface* traci;
@@ -638,6 +646,10 @@ private:
     int32_t genericGetInt(uint8_t commandId, std::string objectId, uint8_t variableId, uint8_t responseId, TraCIConnection::Result* result = nullptr);
     std::list<std::string> genericGetStringList(uint8_t commandId, std::string objectId, uint8_t variableId, uint8_t responseId, TraCIConnection::Result* result = nullptr, const TraCIBuffer* buf2 = nullptr);
     std::list<Coord> genericGetCoordList(uint8_t commandId, std::string objectId, uint8_t variableId, uint8_t responseId, TraCIConnection::Result* result = nullptr);
+    
+    // omnetpp::cScheduler *scheduler = nullptr;
+    veins_server::GrpcControlledScheduler* scheduler = nullptr;
+    
 };
 
 } // namespace veins

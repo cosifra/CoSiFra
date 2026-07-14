@@ -54,8 +54,7 @@ public:
 protected:
     cXMLElement* launchConfig; /**< launch configuration to send to sumo-launchd */
     int seed; /**< seed value to set in launch configuration, if missing (-1: current run number) */
-
-    void init_traci() override;
+ 
 };
 
 class VEINS_API TraCIScenarioManagerLaunchdAccess {

@@ -65,3 +65,8 @@ endif
 ifeq ($(WITH_OSG), yes)
   OMNETPP_LIBS += $(OSG_LIBS)
 endif
+
+# Link to gRPC and run protoc.
+PROTO_IN_PATH  := veins_server
+PROTO_OUT_PATH := veins_server
+include use_grpc.mk

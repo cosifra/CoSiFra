@@ -40,6 +40,9 @@ import psutil
 from proto import airmobisim_pb2_grpc
 from proto import airmobisim_pb2
 
+_server_instance = None
+_shutdown_requested = False
+
 class AirMobiSim(airmobisim_pb2_grpc.AirMobiSimServicer):
 
     def __init__(self, simulation_obj):
@@ -55,6 +58,9 @@ class AirMobiSim(airmobisim_pb2_grpc.AirMobiSimServicer):
 
     def Start(self, request, context):
         logWrapper.debug("Starting GRPC Server", True)
+        if not self._isRunning:
+            self.startSimulation()
+            Simulationparameter.currentSimStep = 0
         return struct_pb2.Value()
 
     def ExecuteOneTimeStep(self, request, context):
@@ -74,12 +80,13 @@ class AirMobiSim(airmobisim_pb2_grpc.AirMobiSimServicer):
             return responseQuery
         else:
             if Simulationparameter.currentSimStep < self.simulation_obj._simulationSteps:
+                Simulationparameter.incrementCurrentSimStep()
                 self._lastUavReport = []
                 for node in self.simulation_obj._managedNodes:
                     flag = node.getMobility().makeMove()
                     if flag:
                         
-                        logWrapper.debug('removing node ' +node._uid,  True)
+                        logWrapper.debug('removing node ' + str(node._uid),  True)
                         self.simulation_obj._managedNodes.remove(node)
 
                     self._isInitialized = True
@@ -88,7 +95,6 @@ class AirMobiSim(airmobisim_pb2_grpc.AirMobiSimServicer):
                     self._lastUavReport.append(uav)
                     responseQuery.responses.append(uav)
 
-                Simulationparameter.incrementCurrentSimStep()
                 return responseQuery
 
             else:
@@ -96,19 +102,22 @@ class AirMobiSim(airmobisim_pb2_grpc.AirMobiSimServicer):
                 self.simulation_obj.finishSimulation()
 
     def Finish(self, request, context):
-        ending = True
+        global _shutdown_requested
+        self.simulation_obj.finishSimulation()
+        self.finish = True
+        _shutdown_requested = True
+        # Main loop will detect the flag and call server.stop() after this reply is sent.
         return struct_pb2.Value()
+
+
 
     def GetManagedHosts(self, request, context):
         responseQuery = airmobisim_pb2.ResponseQuery()
         if not self._isRunning:
             self.startSimulation() 
 
-        logWrapper.debug("GetManagedHosts gets called -> " + str(len(self.simulation_obj._managedNodes)), True)
+        logWrapper.debug("GetManagedHosts gets called -> " + str(len(self.simulation_obj._managedNodes)) + " time = " + str(Simulationparameter.currentSimStep*Simulationparameter.stepLength), True)
         for node in self.simulation_obj._managedNodes:
-            if self._isInitialized:
-                node._mobility.makeMove()
-                self._isInitialized = True
             currentPos = node._mobility.getCurrentPos()
             uav = airmobisim_pb2.Response(id=node._uid, x=currentPos.x, y=currentPos.y, z=currentPos.z,
                                           speed=node.getMobility()._move.getSpeed(), angle=node.getMobility()._angle)  # TODO: Make speed a correct parameter
@@ -122,8 +131,7 @@ class AirMobiSim(airmobisim_pb2_grpc.AirMobiSimServicer):
         """
         print("Insert UAV with ID " + str(request.id), flush=True)
         # TODO: Check if ID already exists
-        self.simulation_obj._managedNodes.append(Uav(request.id, Point(request.coordinates[0].x, request.coordinates[0].y, request.coordinates[0].z), Point(request.coordinates[1].x, request.coordinates[1].y, request.coordinates[1].z), angle=request.angle, speed=request.speed))
-        
+        self.simulation_obj._managedNodes.append(Uav(request.id, [Point(request.coordinates[0].x, request.coordinates[0].y, request.coordinates[0].z), Point(request.coordinates[1].x, request.coordinates[1].y, request.coordinates[1].z)], speed=request.speed, angle=request.angle, model_selection=request.mobilityModel, removeNode=request.removeNode))
         return struct_pb2.Value()
 
     def DeleteUAV(self, request, context):
@@ -181,6 +189,7 @@ class AirMobiSim(airmobisim_pb2_grpc.AirMobiSimServicer):
         if uav is not None:
             if request.index == -1:
                 uav.addWaypoint(Point(request.x, request.y, request.z))
+                uav.setWaypointInsertedFlag(True)
             else:
                 raise Exception("Not yet implemented")
         else:
@@ -204,24 +213,43 @@ def startServer(simulation_object):
     """
         Start the AirMobiSim Server
     """
+    global _server_instance
     server = grpc.server(futures.ThreadPoolExecutor(max_workers=10))
     airmobisim_object = AirMobiSim(simulation_object)
     airmobisim_pb2_grpc.add_AirMobiSimServicer_to_server(airmobisim_object, server)
-    server.add_insecure_port('localhost:50051')
-    server.start()
 
-    logWrapper.info("AirMobiSim Server started", True) 
+    grpcPort = server.add_insecure_port('localhost:0')
+    logWrapper.info("Server starts on port " + str(grpcPort))
+    server.start()
+    _server_instance = server
+
+    logWrapper.info("AirMobiSim Server started", True)
     ppid = os.getppid()
+
+    filename = str(ppid) + ".tmp2"
+    f = open(filename, "a")
+    f.write(str(grpcPort))
+    f.flush()
+    os.fsync(f.fileno())
+    f.close()
+    os.rename(filename, str(ppid) + ".tmp")
+   
     omnetpp_pid_valid = False
     grandparent_pid = psutil.Process(os.getppid()).ppid()
 
     try:
         while True:
+            if _shutdown_requested:
+                break
             time.sleep(1) 
             #Check whether the OMNeT-process is running
             if psutil.Process(os.getppid()).ppid() != grandparent_pid:
                 server.stop(0)
                 sys.exit(1)
-    except:
+    except Exception:
         server.stop(0)
         sys.exit(1)
+
+    server.stop(0)
+    _server_instance = None
+    sys.exit(0)

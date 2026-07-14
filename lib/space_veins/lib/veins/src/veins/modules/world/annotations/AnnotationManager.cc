@@ -56,7 +56,7 @@ void AnnotationManager::initialize()
 
 void AnnotationManager::finish()
 {
-    hideAll();
+    // hideAll();
 }
 
 AnnotationManager::~AnnotationManager()
@@ -357,10 +357,12 @@ void AnnotationManager::show(const Annotation* annotation)
         }
 
         TraCIScenarioManager* traci = TraCIScenarioManagerAccess().get();
-        if (traci && traci->isConnected()) {
+        // if (traci && traci->isConnected()) {
+        if (traci) {
             std::stringstream nameBuilder;
             nameBuilder << "Annotation" << getEnvir()->getUniqueNumber();
-            traci->getCommandInterface()->addPolygon(nameBuilder.str(), "Annotation", TraCIColor::fromTkColor(p->color), false, 4, p->coords);
+            // traci->getCommandInterface()->addPolygon(nameBuilder.str(), "Annotation", TraCIColor::fromTkColor(p->color), false, 4, p->coords);
+            // traci->getCommandInterface()->requestAddPolygon(nameBuilder.str(), "Annotation", TraCIColor::fromTkColor(p->color), false, 4, p->coords);
             annotation->traciPolygonsIds.push_back(nameBuilder.str());
         }
     }

@@ -46,7 +46,7 @@ public:
         std::string message;
     };
 
-    static TraCIConnection* connect(cComponent* owner, const char* host, int port);
+    static TraCIConnection* connect(cComponent* owner);
     void setNetbounds(TraCICoord netbounds1, TraCICoord netbounds2, int margin);
     ~TraCIConnection();
 
@@ -91,7 +91,7 @@ public:
     std::list<TraCICoord> omnet2traci(const std::list<Coord>&) const;
 
 private:
-    TraCIConnection(cComponent* owner, void* ptr);
+    TraCIConnection(cComponent* owner);
 
     void* socketPtr;
     std::unique_ptr<TraCICoordinateTransformation> coordinateTransformation;

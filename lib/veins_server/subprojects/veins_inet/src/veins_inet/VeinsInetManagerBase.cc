@@ -60,7 +60,7 @@ void VeinsInetManagerBase::preInitializeModule(cModule* mod, const std::string& 
     // pre-initialize VeinsInetMobility
     auto mobilityModules = getSubmodulesOfType<VeinsInetMobility>(mod);
     for (auto inetmm : mobilityModules) {
-        inetmm->preInitialize(nodeId, inet::Coord(position.x, position.y), road_id, speed, heading.getRad());
+        inetmm->preInitialize(nodeId, inet::Coord(position.x, position.y, position.z), road_id, speed, heading.getRad());
     }
 }
 
@@ -71,6 +71,7 @@ void VeinsInetManagerBase::updateModulePosition(cModule* mod, const Coord& p, co
     // update position in VeinsInetMobility
     auto mobilityModules = getSubmodulesOfType<VeinsInetMobility>(mod);
     for (auto inetmm : mobilityModules) {
-        inetmm->nextPosition(inet::Coord(p.x, p.y), edge, speed, heading.getRad());
+        inetmm->nextPosition(inet::Coord(p.x, p.y, p.z), edge, speed, heading.getRad());
+        // std::cout << "VeinsInetManagerBase: updated position of module " << mod->getFullName() << " to (" << p.x << ", " << p.y << ", " << p.z << ")" << std::endl;
     }
 }

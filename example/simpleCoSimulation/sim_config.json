@@ -1,0 +1,110 @@
+
+{
+    "simulation_name": "simpleCoSimulation",
+    "simulation_max_time": 100,
+    "simulation_step_length": 0.1,
+    "time_unit": "seconds",
+    
+    "logging": {
+        "log_level": "DEBUG",
+        "log_file_name": "logging"
+    },
+    "output": {
+        "save_results": true,
+        "results_file": "results.csv"
+    },
+
+    "vehicle_types": ["CAR", "UAV", "SATELLITE"],
+    "message_types": ["V2V", "V2I", "V2S", "S2V", "S2S"],
+
+    "federates": [
+        {
+            "name": "sumo",
+            "configuration_file_dir": "sumo-config",
+            "run_args": ["sumoD"],
+            "types": ["mobility"],
+            "vehicle_types": ["CAR"],
+            "needs_vehicle_types": [],
+            "communication_types": [],
+            "supported_requests": {
+                "MAP": [ "BOUNDARIES"],
+                "LANE": ["SHAPE"],
+                "VEHICLE": ["SPEED", "ROUTE"],
+                "POLYGON": ["SHAPE"]
+            },
+            "active": true,
+            "managed_externally": true,
+            "host": "sumo",
+            "port": 50051,
+            "notes": "Possible run_args: sumo-gui, sumo, sumoD, sumo-guiD"
+        },
+        {
+            "name": "airmobisim",
+            "configuration_file_dir": "airmobisim-config",
+            "run_args": [],
+            "types": ["mobility"],
+            "vehicle_types": ["UAV"],
+            "needs_vehicle_types": [],
+            "communication_types": [],
+            "supported_requests": {
+                "VEHICLE": ["SPEED"]
+            },
+            "active": true,
+            "managed_externally": true,
+            "host": "airmobisim",
+            "port": 50053,
+            "notes": "Possible run_args: It should always be empty "
+        },
+        {
+            "name": "veins_server",
+            "configuration_file_dir": "veins_server-config",
+            "run_args": ["Cmdenv"],
+            "types": ["network"],
+            "vehicle_types": [],
+            "needs_vehicle_types": ["CAR", "UAV"],
+            "supported_requests": {
+                "NETWORK": ["MESSAGE"]
+            },
+            "communication_types": ["V2V", "V2I", "V2N"],
+            "active": true,
+            "managed_externally": true,
+            "host": "veins_server",
+            "port": 50052,
+            "notes": "Possible run_args: Cmdenv, Qtenv; for running in commandline or with GUI respectively. Set managed_externally to true when running in container."
+        },
+        {
+            "name": "space_veins",
+            "configuration_file_dir": "space_veins-config",
+            "run_args": ["Qtenv"],
+            "types": ["network", "mobility"],
+            "vehicle_types": ["SATELLITE"],
+            "needs_vehicle_types": ["CAR", "UAV"],
+            "supported_requests": {
+                "NETWORK": ["MESSAGE"]
+            },
+            "communication_types": ["V2S", "S2V", "S2S"],
+            "active": true,
+            "managed_externally": true,
+            "host": "space_veins",
+            "port": 50056,
+            "notes": "Possible run_args: Cmdenv, Qtenv; for running in commandline or with GUI respectively"
+        },
+        {
+            "name": "application",
+            "configuration_file_dir": "application-config",
+            "run_args": [],
+            "types": ["application"],
+            "vehicle_types": [],
+            "needs_vehicle_types": ["CAR", "UAV", "SATELLITE"],
+            "communication_types": [],
+            "active": true,
+            "managed_externally": true,
+            "host": "application",
+            "port": 50055,
+            "notes": "Possible run_args: It should always be empty ",
+            "supported_requests": {
+                "APPLICATION": ["MESSAGE"]
+            }
+        }
+    ]
+}

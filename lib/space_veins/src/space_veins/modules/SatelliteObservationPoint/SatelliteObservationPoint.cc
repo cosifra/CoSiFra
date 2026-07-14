@@ -146,8 +146,9 @@ void SatelliteObservationPoint::initialize(int stage)
         annotations = veins::AnnotationManagerAccess().getIfExists();
         ASSERT(annotations);
 
-        cMessage *drawPosition = new cMessage("drawMessage", 0);
-        scheduleAt(simTime() + 0.01, drawPosition);
+        //this is optional, to draw the SOP in SUMO
+        // cMessage *drawPosition = new cMessage("drawMessage", 0);
+        // scheduleAt(simTime() + 0.01, drawPosition);
     }
     if (stage == 3) {
         // Initialize projections after lastPosition of the mobility submodule is initialized

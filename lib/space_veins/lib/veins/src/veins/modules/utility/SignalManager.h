@@ -67,6 +67,38 @@ private:
     const simsignal_t signal;
 };
 
+//Template specialization for cObject* to handle pointer types properly
+template <>
+class SignalCallbackListener<cObject*> : public cListener {
+public:
+    using Callback = std::function<void (SignalPayload<cObject*>)>;
+    SignalCallbackListener(Callback callback, cModule* receptor, simsignal_t signal)
+        : callback(callback)
+        , receptor(receptor)
+        , signal(signal)
+    {
+        receptor->subscribe(signal, this);
+    }
+
+    ~SignalCallbackListener()
+    {
+        if (getSubscribeCount() > 0) {
+            receptor->unsubscribe(signal, this);
+        }
+    }
+
+    virtual void receiveSignal(cComponent* source, simsignal_t signalID, cObject* obj, cObject* details) override
+    {
+        ASSERT(signalID == signal);
+        callback({source, signalID, obj, details});
+    }
+
+private:
+    const Callback callback;
+    cModule* const receptor;
+    const simsignal_t signal;
+};
+
 class VEINS_API SignalManager {
 public:
     void subscribeCallback(cModule* receptor, simsignal_t signal, const std::function<void(SignalPayload<bool>)> callback)
@@ -104,6 +136,13 @@ public:
         auto callbackListener = make_unique<SignalCallbackListener<cObject*>>(callback, receptor, signal);
         callbacks.emplace_back(std::move(callbackListener));
     }
+
+    // // Add this new overload for TraCIResponse*
+    // void subscribeCallback(cModule* receptor, simsignal_t signal, const std::function<void(SignalPayload<veins_server::TraCIResponse*>)> callback)
+    // {
+    //     auto callbackListener = make_unique<SignalCallbackListener<veins_server::TraCIResponse*>>(callback, receptor, signal);
+    //     callbacks.emplace_back(std::move(callbackListener));
+    // }
 
 private:
     std::vector<std::unique_ptr<cListener>> callbacks;

@@ -29,15 +29,19 @@ import org.car2x.veins.modules.obstacle.ObstacleControl;
 import org.car2x.veins.modules.world.annotations.AnnotationManager;
 import org.car2x.veins.nodes.Car;
 import org.car2x.veins.visualizer.roads.RoadsCanvasVisualizer;
-
+//import veins_server.interface.GrpcInterface;
+import org.car2x.veins.modules.interface.GrpcInterface;
 network Scenario
 {
     parameters:
         double playgroundSizeX @unit(m); // x size of the area the nodes are in (in meters)
         double playgroundSizeY @unit(m); // y size of the area the nodes are in (in meters)
         double playgroundSizeZ @unit(m); // z size of the area the nodes are in (in meters)
-        @display("bgb=$playgroundSizeX,$playgroundSizeY");
+        @display("bgb=dropUnit($playgroundSizeX),dropUnit($playgroundSizeY)");
     submodules:
+        //grpcInterface: GrpcInterface {
+        //    @display("p=280,50");
+        //}
         obstacles: ObstacleControl {
             @display("p=240,50");
         }
@@ -54,6 +58,9 @@ network Scenario
                 playgroundSizeY = veins_eval_by_version(veins_omnetpp_buildnum(), "playgroundSizeY", 1525, "parent.playgroundSizeY");
                 playgroundSizeZ = veins_eval_by_version(veins_omnetpp_buildnum(), "playgroundSizeZ", 1525, "parent.playgroundSizeZ");
                 @display("p=30,0;i=misc/globe");
+        }
+        grpcInterface: GrpcInterface {
+            @display("p=280,50");
         }
         manager: TraCIScenarioManagerLaunchd {
             parameters:

@@ -26,6 +26,7 @@
 #include <memory>
 #include <list>
 #include <queue>
+#include <atomic>
 
 #include "veins/veins.h"
 
@@ -41,6 +42,11 @@
 #include "veins/modules/mobility/traci/TraCICoord.h"
 #include "veins/modules/mobility/traci/VehicleSignal.h"
 #include "veins/modules/mobility/traci/TraCIRegionOfInterest.h"
+#include "veins/modules/interface/VehiclesData.h"
+#include "veins/modules/interface/PolygonData.h"
+#include "veins/modules/interface/Request.h"
+#include "veins/modules/interface/TraCIResponse.h"
+#include "veins/modules/utility/SignalManager.h"
 
 namespace veins {
 
@@ -58,23 +64,54 @@ class MobileHostObstacle;
  *
  * See the Veins website <a href="http://veins.car2x.org/"> for a tutorial, documentation, and publications </a>.
  *
- * @author Christoph Sommer, David Eckhoff, Falko Dressler, Zheng Yao, Tobias Mayer, Alvaro Torres Cortes, Luca Bedogni
+ * @author Christoph Sommer, David Eckhoff, Falko Dressler, Zheng Yao, Tobias Mayer, Alvaro Torres Cortes, Luca Bedogni, Ion Turcanu
  *
  * @see TraCIMobility
  * @see TraCIScenarioManagerLaunchd
  *
  */
 class VEINS_API TraCIScenarioManager : public cSimpleModule, public cISimulationLifecycleListener {
+private:
+    static std::atomic<uint64_t> globalRequestCounter;  //request if for mapping request with module response to parse
+    std::map<std::string, std::function<void(veins_server::TraCIResponse*)>> pendingRequests;
 public:
     static const simsignal_t traciInitializedSignal;
     static const simsignal_t traciModulePreInitSignal;
     static const simsignal_t traciModuleAddedSignal;
     static const simsignal_t traciModuleRemovedSignal;
+    static const simsignal_t traciModuleUpdatedSignal;
+    static const simsignal_t traciTrafficLightPreInitSignal;
+    static const simsignal_t traciTrafficLightAddedSignal;
+    static const simsignal_t traciTrafficLightRemovedSignal;
+    static const simsignal_t traciTrafficLightUpdatedSignal;
     static const simsignal_t traciTimestepBeginSignal;
     static const simsignal_t traciTimestepEndSignal;
+    static const simsignal_t traciResponseSignal;
+
+    std::vector<VehicleData> currentHostList ;
+    std::vector<VehicleData> currentOtherHostList ;
+    veins_server::Coord2D topLeftNetBoundary;
+    veins_server::Coord2D bottomRightNetBoundary;
+    std::vector<veins_server::PolygonData> polygons;
+    void updateHostPosition();
+    void updateOtherHostPosition();
+    std::string generateRequestId();
+    void handleAsyncQueryResponse(veins_server::TraCIResponse* response);
+
 
     TraCIScenarioManager();
     ~TraCIScenarioManager() override;
+
+    // function controlled from custom scheduler------------------
+    void updateHost(const std::vector<VehicleData> hostList);
+    void updateOtherHost(const std::vector<VehicleData> hostList);
+    void updateNetBoundaryAndPolygon(veins_server::Coord2D& topLeftNetBoundary, veins_server::Coord2D& bottomRightNetBoundary, std::vector<veins_server::PolygonData>& polygons);
+    void handleNetworkBoundaryResponse(veins_server::Coord2D& topLeftNetBoundary, veins_server::Coord2D& bottomRightNetBoundary);
+    void handlePolygonResponse(std::vector<veins_server::PolygonData>& polygons);
+    // void handleQueryResponse(std::vector<veins_server::TraCIRequest>& responseList);
+
+    
+    
     int numInitStages() const override
     {
         return std::max(cSimpleModule::numInitStages(), 2);
@@ -119,8 +156,13 @@ public:
     {
         return traciInitialized;
     }
+    //for simplay
+    cModule* getManagedTrafficLight(std::string nodeId); /**< returns a pointer to the managed traffic light module named moduleName, or 0 if no module can be found */
+    cModule* getManagedModule(std::string nodeId); /**< returns a pointer to the managed module named moduleName, or 0 if no module can be found */
+
 
 protected:
+    veins::SignalManager signalManager;
     bool traciInitialized = false; /**< Flag indicating whether the init_traci routine has been run. Note that it will change to false again once set, even during shutdown. */
     simtime_t connectAt; /**< when to connect to TraCI server (must be the initial timestep of the server) */
     simtime_t firstStepAt; /**< when to start synchronizing with the TraCI server (-1: immediately after connecting) */
@@ -141,6 +183,8 @@ protected:
     bool autoShutdown; /**< Shutdown module as soon as no more vehicles are in the simulation */
     double penetrationRate;
     bool ignoreGuiCommands; /**< whether to ignore all TraCI commands that only make sense when the server has a graphical user interface */
+    int order; // specific position in the multi-client execution order of the TraCI server to request upon connecting (-1: do not request a position)
+    bool ignoreUnknownSubscriptionResults; // whether to (try and) ignore any subscription result we did not request (but another client might have)
     TraCIRegionOfInterest roi; /**< Can return whether a given position lies within the simulation's region of interest. Modules are destroyed and re-created as managed vehicles leave and re-enter the ROI */
     double areaSum;
 
@@ -159,6 +203,8 @@ protected:
     bool autoShutdownTriggered;
     cMessage* connectAndStartTrigger; /**< self-message scheduled for when to connect to TraCI server and start running */
     cMessage* executeOneTimestepTrigger; /**< self-message scheduled for when to next call executeOneTimestep */
+    cMessage* afterExecuteOneTimeStepTrigger; /**< self-message scheduled to mark that executeOneTimestep has been executed*/
+    cMessage* triggerNetworkBoundaryAndPolygon; /**< self-message scheduled to set the network boundary and polygons */
 
     BaseWorldUtility* world;
     std::map<const BaseMobility*, const MobileHostObstacle*> vehicleObstacles;
@@ -171,7 +217,8 @@ protected:
     virtual void preInitializeModule(cModule* mod, const std::string& nodeId, const Coord& position, const std::string& road_id, double speed, Heading heading, VehicleSignalSet signals);
     virtual void updateModulePosition(cModule* mod, const Coord& p, const std::string& edge, double speed, Heading heading, VehicleSignalSet signals);
     void addModule(std::string nodeId, std::string type, std::string name, std::string displayString, const Coord& position, std::string road_id = "", double speed = -1, Heading heading = Heading::nan, VehicleSignalSet signals = {VehicleSignal::undefined}, double length = 0, double height = 0, double width = 0);
-    cModule* getManagedModule(std::string nodeId); /**< returns a pointer to the managed module named moduleName, or 0 if no module can be found */
+    // cModule* getManagedModule(std::string nodeId); /**< returns a pointer to the managed module named moduleName, or 0 if no module can be found */
+    
     void deleteManagedModule(std::string nodeId);
 
     bool isModuleUnequipped(std::string nodeId); /**< returns true if this vehicle is Unequipped */
@@ -191,6 +238,11 @@ protected:
      * in case of inconsistencies the function kills the simulation
      */
     void parseModuleTypes();
+    /**
+     * for generating request to connected simulators(initially SUMO) for initial scenario setup like: Polygon, Lane, network boundary.....
+     */
+    void generateInitialScenarioAttributeRequest();
+    
 
     /**
      * transforms a list of mappings of an omnetpp.ini parameter in a list

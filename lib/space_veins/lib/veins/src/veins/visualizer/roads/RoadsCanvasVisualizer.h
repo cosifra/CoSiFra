@@ -26,6 +26,7 @@
 
 #include "veins/base/utils/Coord.h"
 #include "veins/modules/utility/SignalManager.h"
+#include "veins/modules/interface/LaneData.h"
 
 namespace veins {
 
@@ -45,8 +46,10 @@ public:
     void initialize(int stage) override;
     void handleMessage(cMessage* msg) override;
     void finish() override;
+    void processLaneData(const std::vector<veins_server::LaneData>& lanes);
 
 protected:
+    std::vector<veins_server::LaneData> lanes;
     veins::SignalManager signalManager;
     cGroupFigure* figures;
 

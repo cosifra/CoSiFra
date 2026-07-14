@@ -1,0 +1,35 @@
+# Python cache
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+
+# Virtual environments (rebuilt inside the image)
+.venv/
+lib/AirMobiSim/.venv/
+lib/application_sim/.venv/
+
+# Git history (not needed in image)
+.git/
+.gitignore
+
+# VS Code settings
+.vscode/
+
+# Simulators that are NOT containerised yet
+# (keeps the build context small; remove each line when you containerise them)
+#lib/veins_server/
+#lib/Simu5G/
+#lib/Simu5G.bk/
+#lib/inet/
+#lib/veins-simu5g/
+
+# Experiment output / timing logs
+200sec4sim/
+200sec5sim/
+#time_*.txt
+#*.log
+#logfile.log
+
+# Misc
+compile_commands.json
+#*.code-workspace

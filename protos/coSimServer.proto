@@ -1,0 +1,120 @@
+//
+// Copyright (C) 2026 Touhid Hossain Pritom <pritom.touhid@gmail.com>
+//
+// Documentation for these modules is at https://www.cms-labs.org/research/software/cosifra/
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program; if not, write to the Free Software
+// Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+//
+
+syntax = "proto3";
+
+package cosimServer;
+
+import "google/protobuf/timestamp.proto";
+
+
+// ===== Services =====
+service CoSimServer {
+  // Start a simulation; config can be inline text, bytes, or a URI.
+  rpc StartSimulation(StartRequest) returns (StartResponse);
+
+  // Finish  a simulation by ID.
+  rpc FinishSimulation(FinishRequest) returns (FinishResponse);
+  //info about running simulations and thier IDs
+  rpc GetSimulation(Empty()) returns (RunningSimulationsResponse);
+
+  // Get sim status 
+  rpc GetSimulationStatus(GetStatusRequest) returns (GetStatusResponse);
+}
+
+service ResultService {
+  // Stream result  as chunks.
+  rpc StreamSimulationResults(GetResultsRequest) returns (stream ResultChunk);
+
+}
+
+// ===== Messages =====
+message StartRequest {
+  string name = 1;                          // Optional human-friendly name
+  oneof config {
+    string config_text = 2;                 // e.g., JSON/YAML
+    bytes  config_bytes = 3;                // raw content
+    string config_uri = 4;                  // e.g. url
+  }
+
+}
+
+message RunningSimulationsResponse {
+  repeated string simulation_ids = 1;
+  int32 running_count = 2;                // no. of running simulations
+}
+
+message StartResponse {
+  string simulation_id = 1;                 // Server-assigned ID
+  google.protobuf.Timestamp accepted_at = 2;
+}
+
+message FinishRequest {
+  string simulation_id = 1;
+  bool force = 2;                           // forceful stop
+}
+
+message FinishResponse {
+  bool accepted = 1;
+}
+
+message GetStatusRequest {
+  repeated string simulation_ids = 1;
+  bool include_history = 2;                 // Include finished/failed, too
+}
+
+enum SimulationState {
+  SIM_STATE_UNSPECIFIED = 0;
+  SIM_STATE_PENDING     = 1;
+  SIM_STATE_RUNNING     = 2;
+  SIM_STATE_FINISHING   = 3;
+  SIM_STATE_FINISHED    = 4;
+  SIM_STATE_FAILED      = 5;
+  SIM_STATE_CANCELLED   = 6;
+}
+
+message SimulationStatus {
+  string simulation_id = 1;
+  SimulationState state = 2;
+  int32 percent_complete = 3;               // 0..100        
+}
+
+message GetStatusResponse {
+  uint32 running_count = 1;                 // no. of simulaiton
+  repeated SimulationStatus simulations = 2;
+}
+
+// for Results =====
+message GetResultsRequest {
+  string simulation_id = 1;
+  repeated string keys = 2;
+}
+
+message ResultChunk {
+  string key = 1;                           // result stream name
+  bytes  data = 2;                          //  payload
+  string content_type = 3;                  // "text/csv"
+  uint64 seq = 4;                           //
+  bool   last = 5;                          // mark final chunk 
+}
+
+

@@ -21,6 +21,7 @@
 //
 
 #include <fstream>
+#include <iostream>
 #include <vector>
 #include <algorithm>
 #include <stdexcept>
@@ -42,6 +43,7 @@ using veins::TraCIBuffer;
 using veins::TraCICoord;
 using veins::TraCIScenarioManager;
 using veins::TraCITrafficLightInterface;
+std::atomic<uint64_t> TraCIScenarioManager::globalRequestCounter{0};
 
 Define_Module(veins::TraCIScenarioManager);
 
@@ -49,31 +51,59 @@ const simsignal_t TraCIScenarioManager::traciInitializedSignal = registerSignal(
 const simsignal_t TraCIScenarioManager::traciModulePreInitSignal = registerSignal("org_car2x_veins_modules_mobility_traciModulePreInit");
 const simsignal_t TraCIScenarioManager::traciModuleAddedSignal = registerSignal("org_car2x_veins_modules_mobility_traciModuleAdded");
 const simsignal_t TraCIScenarioManager::traciModuleRemovedSignal = registerSignal("org_car2x_veins_modules_mobility_traciModuleRemoved");
+const simsignal_t TraCIScenarioManager::traciModuleUpdatedSignal = registerSignal("org_car2x_veins_modules_mobility_traciModuleUpdated");
+const simsignal_t TraCIScenarioManager::traciTrafficLightPreInitSignal = registerSignal("org_car2x_veins_modules_mobility_traciTrafficLightPreInit");
+const simsignal_t TraCIScenarioManager::traciTrafficLightAddedSignal = registerSignal("org_car2x_veins_modules_mobility_traciTrafficLightAdded");
+const simsignal_t TraCIScenarioManager::traciTrafficLightRemovedSignal = registerSignal("org_car2x_veins_modules_mobility_traciTrafficLightRemoved");
+const simsignal_t TraCIScenarioManager::traciTrafficLightUpdatedSignal = registerSignal("org_car2x_veins_modules_mobility_traciTrafficLightUpdated");
 const simsignal_t TraCIScenarioManager::traciTimestepBeginSignal = registerSignal("org_car2x_veins_modules_mobility_traciTimestepBegin");
 const simsignal_t TraCIScenarioManager::traciTimestepEndSignal = registerSignal("org_car2x_veins_modules_mobility_traciTimestepEnd");
+const simsignal_t TraCIScenarioManager::traciResponseSignal = registerSignal("org_car2x_veins_modules_mobility_traciAsyncResponse");
 
 TraCIScenarioManager::TraCIScenarioManager()
     : connection(nullptr)
     , commandIfc(nullptr)
     , connectAndStartTrigger(nullptr)
     , executeOneTimestepTrigger(nullptr)
+    , afterExecuteOneTimeStepTrigger(nullptr)
     , world(nullptr)
+    
 {
+    connection.reset(TraCIConnection::connect(this));
+    commandIfc.reset(new TraCICommandInterface(this, *connection, ignoreGuiCommands));
 }
 
 TraCIScenarioManager::~TraCIScenarioManager()
 {
-    if (connection) {
-        TraCIBuffer buf = connection->query(CMD_CLOSE, TraCIBuffer());
-    }
+   std::cout << "TraCIScenarioManager destructor called" << std::endl;
+    
     if (connectAndStartTrigger) {
+        std::cout << "Deleting executeOneTimestepTrigger" << std::endl;
         cancelAndDelete(connectAndStartTrigger);
         connectAndStartTrigger = nullptr;
     }
     if (executeOneTimestepTrigger) {
+         std::cout << "Deleting afterExecuteOneTimeStepTrigger" << std::endl;
         cancelAndDelete(executeOneTimestepTrigger);
         executeOneTimestepTrigger = nullptr;
     }
+    if (afterExecuteOneTimeStepTrigger) {
+        std::cout << "Deleting afterExecuteOneTimeStepTrigger" << std::endl;
+        cancelAndDelete(afterExecuteOneTimeStepTrigger);
+        afterExecuteOneTimeStepTrigger = nullptr;
+    }
+    if (triggerNetworkBoundaryAndPolygon) {
+        std::cout << "Deleting triggerNetworkBoundaryAndPolygon" << std::endl;
+
+        cancelAndDelete(triggerNetworkBoundaryAndPolygon);
+        triggerNetworkBoundaryAndPolygon = nullptr;
+    }
+
+    // std::cout << "Resetting connection and commandIfc" << std::endl;
+    // commandIfc.reset();  // This might be causing the issue
+    // connection.reset();  // This might be causing the issue
+    
+    // std::cout << "TraCIScenarioManager destructor finished" << std::endl;
 }
 
 namespace {
@@ -236,12 +266,54 @@ void TraCIScenarioManager::parseModuleTypes()
     if (intersection.size() != displayStringKeys.size()) throw cRuntimeError("keys of mappings of moduleType and moduleDisplayString are not the same");
 }
 
+void TraCIScenarioManager::generateInitialScenarioAttributeRequest(){
+
+    auto* commandInterface = getCommandInterface();
+    if (commandInterface == nullptr) {
+        throw cRuntimeError("TraCIScenarioManager::generateInitialScenarioAttributeRequest: commandInterface is null");
+    }
+    std::string requestId;
+    
+    commandInterface->requestGetNetworkBoundaries(generateRequestId());
+    //only requesting for network boundaries here for running efficiency
+    // commandInterface->requestGetAllLaneShape(generateRequestId());
+
+    // requestId = generateRequestId();
+    // commandInterface->requestGetAllPolygonShapeAndType(requestId);
+    // pendingRequests[requestId] = [this](veins_server::TraCIResponse* response) {
+
+    //     this->polygons = response->getPolygonData();
+    //     // init_traci();
+    // };
+
+}
+
+
 void TraCIScenarioManager::initialize(int stage)
 {
     cSimpleModule::initialize(stage);
     if (stage != 1) {
         return;
     }
+    auto onAsyncResponse = [this](veins::SignalPayload<cObject*> payload){
+        veins_server::TraCIResponse* response = dynamic_cast<veins_server::TraCIResponse*>(payload.p);
+        if (response){
+            handleAsyncQueryResponse(response);
+        }
+        else{
+            throw cRuntimeError("TraCIScenarioManager::initialize: received invalid TraCIResponse");
+            exit(1);
+        }
+        
+    };
+    signalManager.subscribeCallback(this, TraCIScenarioManager::traciResponseSignal, onAsyncResponse);
+    
+    // connection.reset(TraCIConnection::connect(this));
+    // commandIfc.reset(new TraCICommandInterface(this, *connection, ignoreGuiCommands));
+    generateInitialScenarioAttributeRequest();
+    triggerNetworkBoundaryAndPolygon = new cMessage("triggerNetworkBoundaryAndPolygon");
+    triggerNetworkBoundaryAndPolygon->setSchedulingPriority(-1);
+    scheduleAt(SimTime::ZERO, triggerNetworkBoundaryAndPolygon);
 
     trafficLightModuleType = par("trafficLightModuleType").stdstringValue();
     trafficLightModuleName = par("trafficLightModuleName").stdstringValue();
@@ -257,11 +329,13 @@ void TraCIScenarioManager::initialize(int stage)
     parseModuleTypes();
     penetrationRate = par("penetrationRate").doubleValue();
     ignoreGuiCommands = par("ignoreGuiCommands");
-    host = par("host").stdstringValue();
-    port = getPortNumber();
-    if (port == -1) {
-        throw cRuntimeError("TraCI Port autoconfiguration failed, set 'port' != -1 in omnetpp.ini or provide VEINS_TRACI_PORT environment variable.");
-    }
+    order = par("order");
+    ignoreUnknownSubscriptionResults = par("ignoreUnknownSubscriptionResults");
+    // host = par("host").stdstringValue();
+    // port = getPortNumber();
+    // if (port == -1) {
+    //     throw cRuntimeError("TraCI Port autoconfiguration failed, set 'port' != -1 in omnetpp.ini or provide VEINS_TRACI_PORT environment variable.");
+    // }
     autoShutdown = par("autoShutdown");
 
     annotations = AnnotationManagerAccess().getIfExists();
@@ -289,136 +363,60 @@ void TraCIScenarioManager::initialize(int stage)
     scheduleAt(connectAt, connectAndStartTrigger);
     executeOneTimestepTrigger = new cMessage("step");
     scheduleAt(firstStepAt, executeOneTimestepTrigger);
+    // std::cout << "From TraCIScenarioManager initialized connect and step event is scheduled" << std::endl;
+
+    
 
     EV_DEBUG << "initialized TraCIScenarioManager" << endl;
+    std::cout<< "initialized TraCIScenarioManager" << stage << std::endl;
 }
 
 void TraCIScenarioManager::init_traci()
 {
     auto* commandInterface = getCommandInterface();
     {
-        auto apiVersion = commandInterface->getVersion();
-        EV_DEBUG << "TraCI server \"" << apiVersion.second << "\" reports API version " << apiVersion.first << endl;
-        commandInterface->setApiVersion(apiVersion.first);
+        // auto apiVersion = commandInterface->getVersion();
+        // EV_DEBUG << "TraCI server \"" << apiVersion.second << "\" reports API version " << apiVersion.first << endl;
+        // commandInterface->setApiVersion(apiVersion.first);
+        // if (order != -1) {
+        //     commandInterface->setOrder(order);
+        // }
+        
     }
+
+ 
 
     {
         // query and set road network boundaries
-        auto networkBoundaries = commandInterface->initNetworkBoundaries(par("margin"));
+        auto networkBoundaries = commandInterface->initNetworkBoundaries(topLeftNetBoundary.x, topLeftNetBoundary.y, bottomRightNetBoundary.x, bottomRightNetBoundary.y ,par("margin"));
         if (world != nullptr && ((connection->traci2omnet(networkBoundaries.second).x > world->getPgs()->x) || (connection->traci2omnet(networkBoundaries.first).y > world->getPgs()->y))) {
             EV_WARN << "WARNING: Playground size (" << world->getPgs()->x << ", " << world->getPgs()->y << ") might be too small for vehicle at network bounds (" << connection->traci2omnet(networkBoundaries.second).x << ", " << connection->traci2omnet(networkBoundaries.first).y << ")" << endl;
         }
     }
 
-    {
-        // subscribe to list of departed and arrived vehicles, as well as simulation time
-        simtime_t beginTime = 0;
-        simtime_t endTime = SimTime::getMaxTime();
-        std::string objectId = "";
-        std::list<uint8_t> variables;
-        variables.push_back(VAR_DEPARTED_VEHICLES_IDS);
-        variables.push_back(VAR_ARRIVED_VEHICLES_IDS);
-        variables.push_back(commandInterface->getTimeStepCmd());
-        if (commandInterface->getApiVersion() >= 18) {
-            variables.push_back(VAR_COLLIDING_VEHICLES_IDS);
-        }
-        variables.push_back(VAR_TELEPORT_STARTING_VEHICLES_IDS);
-        variables.push_back(VAR_TELEPORT_ENDING_VEHICLES_IDS);
-        variables.push_back(VAR_PARKING_STARTING_VEHICLES_IDS);
-        variables.push_back(VAR_PARKING_ENDING_VEHICLES_IDS);
-        uint8_t variableNumber = variables.size();
-        TraCIBuffer buf1 = TraCIBuffer();
-        buf1 << beginTime << endTime << objectId << variableNumber;
-        for (auto variable : variables) {
-            buf1 << variable;
-        }
-        TraCIBuffer buf = connection->query(CMD_SUBSCRIBE_SIM_VARIABLE, buf1);
 
-        processSubcriptionResult(buf);
-        ASSERT(buf.eof());
-    }
+    std::vector<ObstacleControl*> obstaclesModules = FindModule<ObstacleControl*>::findSubModules(getSimulation()->getSystemModule());
 
-    {
-        // subscribe to list of vehicle ids
-        simtime_t beginTime = 0;
-        simtime_t endTime = SimTime::getMaxTime();
-        std::string objectId = "";
-        uint8_t variableNumber = 1;
-        uint8_t variable1 = ID_LIST;
-        TraCIBuffer buf = connection->query(CMD_SUBSCRIBE_VEHICLE_VARIABLE, TraCIBuffer() << beginTime << endTime << objectId << variableNumber << variable1);
-        processSubcriptionResult(buf);
-        ASSERT(buf.eof());
-    }
-
-    if (!trafficLightModuleType.empty() && !trafficLightModuleIds.empty()) {
-        // initialize traffic lights
-        cModule* parentmod = getParentModule();
-        if (!parentmod) {
-            throw cRuntimeError("Parent Module not found (for traffic light creation)");
-        }
-        cModuleType* tlModuleType = cModuleType::get(trafficLightModuleType.c_str());
-
-        // query traffic lights via TraCI
-        std::list<std::string> trafficLightIds = commandInterface->getTrafficlightIds();
-#if OMNETPP_BUILDNUM >= 1525
-#else
-        size_t nrOfTrafficLights = trafficLightIds.size();
-#endif
-        int cnt = 0;
-        for (std::list<std::string>::iterator i = trafficLightIds.begin(); i != trafficLightIds.end(); ++i) {
-            std::string tlId = *i;
-            if (std::find(trafficLightModuleIds.begin(), trafficLightModuleIds.end(), tlId) == trafficLightModuleIds.end()) {
-                continue; // filter only selected elements
-            }
-
-            Coord position = commandInterface->junction(tlId).getPosition();
-
-#if OMNETPP_BUILDNUM >= 1525
-            parentmod->setSubmoduleVectorSize(trafficLightModuleName.c_str(), cnt + 1);
-            cModule* module = tlModuleType->create(trafficLightModuleName.c_str(), parentmod, cnt);
-#else
-            cModule* module = tlModuleType->create(trafficLightModuleName.c_str(), parentmod, nrOfTrafficLights, cnt);
-#endif
-            module->par("externalId") = tlId;
-            module->finalizeParameters();
-            module->getDisplayString().parse(trafficLightModuleDisplayString.c_str());
-            module->buildInside();
-            module->scheduleStart(simTime() + updateInterval);
-
-            cModule* tlIfSubmodule = module->getSubmodule("tlInterface");
-            // initialize traffic light interface with current program
-            TraCITrafficLightInterface* tlIfModule = dynamic_cast<TraCITrafficLightInterface*>(tlIfSubmodule);
-            tlIfModule->preInitialize(tlId, position, updateInterval);
-
-            // initialize mobility for positioning
-            BaseMobility* mobiSubmodule = check_and_cast<BaseMobility*>(module->getSubmodule("mobility"));
-            mobiSubmodule->setStartPosition(position);
-
-            module->callInitialize();
-            trafficLights[tlId] = module;
-            subscribeToTrafficLightVariables(tlId); // subscribe after module is in trafficLights
-            cnt++;
-        }
-    }
-
-    ObstacleControl* obstacles = ObstacleControlAccess().getIfExists();
-    if (obstacles) {
-        {
-            // get list of polygons
-            std::list<std::string> ids = commandInterface->getPolygonIds();
-            for (std::list<std::string>::iterator i = ids.begin(); i != ids.end(); ++i) {
-                std::string id = *i;
-                std::string typeId = commandInterface->polygon(id).getTypeId();
-                if (!obstacles->isTypeSupported(typeId)) continue;
-                std::list<Coord> coords = commandInterface->polygon(id).getShape();
-                std::vector<Coord> shape;
-                std::copy(coords.begin(), coords.end(), std::back_inserter(shape));
-                for (auto p : shape) {
-                    if ((p.x < 0) || (p.y < 0) || (p.x > world->getPgs()->x) || (p.y > world->getPgs()->y)) {
-                        EV_WARN << "WARNING: Playground (" << world->getPgs()->x << ", " << world->getPgs()->y << ") will not fit radio obstacle at (" << p.x << ", " << p.y << ")" << endl;
+    for (ObstacleControl* obstacles : obstaclesModules) {
+        if (obstacles) {
+            {
+                for (auto& polygon : polygons){
+                    if(!obstacles->isTypeSupported(polygon.typeId)) continue;
+                    std::list<Coord> coords;
+                    for(auto& traciCoord : polygon.coords){
+                        coords.push_back(connection->traci2omnet(TraCICoord(traciCoord.x, traciCoord.y)));
                     }
+                    std::vector<Coord> shape;
+                    std::copy(coords.begin(), coords.end(), std::back_inserter(shape));
+                    for (auto p : shape) {
+                        if ((p.x < 0) || (p.y < 0) || (p.x > world->getPgs()->x) || (p.y > world->getPgs()->y)) {
+                            EV_WARN << "WARNING: Playground (" << world->getPgs()->x << ", " << world->getPgs()->y << ") will not fit radio obstacle at (" << p.x << ", " << p.y << ")" << endl;
+                        }
+                    }
+                    obstacles->addFromTypeAndShape(polygon.id, polygon.typeId, shape);
+                
                 }
-                obstacles->addFromTypeAndShape(id, typeId, shape);
+                
             }
         }
     }
@@ -479,16 +477,24 @@ void TraCIScenarioManager::handleMessage(cMessage* msg)
 
 void TraCIScenarioManager::handleSelfMsg(cMessage* msg)
 {
-    if (msg == connectAndStartTrigger) {
-        connection.reset(TraCIConnection::connect(this, host.c_str(), port));
-        commandIfc.reset(new TraCICommandInterface(this, *connection, ignoreGuiCommands));
+    if(msg == triggerNetworkBoundaryAndPolygon){
+        std::cout << "From TraCIScenarioManager handleSelfMsg triggerNetworkBoundaryAndPolygon" << std::endl;
         init_traci();
+        return;
+    }
+    if (msg == connectAndStartTrigger) {
+        // return;
+        // connection.reset(TraCIConnection::connect(this));
+        // commandIfc.reset(new TraCICommandInterface(this, *connection, ignoreGuiCommands));
+        // generateInitialScenarioAttributeRequest();
+        // init_traci();
         return;
     }
     if (msg == executeOneTimestepTrigger) {
         executeOneTimestep();
         return;
     }
+ 
     throw cRuntimeError("TraCIScenarioManager received unknown self-message");
 }
 
@@ -625,14 +631,17 @@ void TraCIScenarioManager::executeOneTimestep()
     emit(traciTimestepBeginSignal, targetTime);
 
     if (isConnected()) {
-        TraCIBuffer buf = connection->query(CMD_SIMSTEP2, TraCIBuffer() << targetTime);
+        // TraCIBuffer buf = connection->query(CMD_SIMSTEP2, TraCIBuffer() << targetTime);
 
-        uint32_t count;
-        buf >> count;
-        EV_DEBUG << "Getting " << count << " subscription results" << endl;
-        for (uint32_t i = 0; i < count; ++i) {
-            processSubcriptionResult(buf);
-        }
+        // uint32_t count;
+        // buf >> count;
+        // EV_DEBUG << "Getting " << count << " subscription results" << endl;
+        // for (uint32_t i = 0; i < count; ++i) {
+        //     processSubcriptionResult(buf);
+        // }
+        updateOtherHostPosition();
+        updateHostPosition();
+        
     }
 
     emit(traciTimestepEndSignal, targetTime);
@@ -640,523 +649,6 @@ void TraCIScenarioManager::executeOneTimestep()
     if (!autoShutdownTriggered) scheduleAt(simTime() + updateInterval, executeOneTimestepTrigger);
 }
 
-void TraCIScenarioManager::subscribeToVehicleVariables(std::string vehicleId)
-{
-    // subscribe to some attributes of the vehicle
-    simtime_t beginTime = 0;
-    simtime_t endTime = SimTime::getMaxTime();
-    std::string objectId = vehicleId;
-    std::list<uint8_t> variables;
-    variables.push_back(VAR_POSITION);
-    variables.push_back(VAR_ROAD_ID);
-    variables.push_back(VAR_SPEED);
-    variables.push_back(VAR_ANGLE);
-    variables.push_back(VAR_SIGNALS);
-    variables.push_back(VAR_LENGTH);
-    variables.push_back(VAR_HEIGHT);
-    variables.push_back(VAR_WIDTH);
-    uint8_t variableNumber = variables.size();
-
-    TraCIBuffer buf1;
-    buf1 << beginTime << endTime << objectId << variableNumber;
-    for (auto variable : variables) {
-        buf1 << variable;
-    }
-    TraCIBuffer buf = connection->query(CMD_SUBSCRIBE_VEHICLE_VARIABLE, buf1);
-    processSubcriptionResult(buf);
-    ASSERT(buf.eof());
-}
-
-void TraCIScenarioManager::unsubscribeFromVehicleVariables(std::string vehicleId)
-{
-    // subscribe to some attributes of the vehicle
-    simtime_t beginTime = 0;
-    simtime_t endTime = SimTime::getMaxTime();
-    std::string objectId = vehicleId;
-    uint8_t variableNumber = 0;
-
-    TraCIBuffer buf = connection->query(CMD_SUBSCRIBE_VEHICLE_VARIABLE, TraCIBuffer() << beginTime << endTime << objectId << variableNumber);
-    ASSERT(buf.eof());
-}
-void TraCIScenarioManager::subscribeToTrafficLightVariables(std::string tlId)
-{
-    // subscribe to some attributes of the traffic light system
-    simtime_t beginTime = 0;
-    simtime_t endTime = SimTime::getMaxTime();
-    std::string objectId = tlId;
-    uint8_t variableNumber = 4;
-    uint8_t variable1 = TL_CURRENT_PHASE;
-    uint8_t variable2 = TL_CURRENT_PROGRAM;
-    uint8_t variable3 = TL_NEXT_SWITCH;
-    uint8_t variable4 = TL_RED_YELLOW_GREEN_STATE;
-
-    TraCIBuffer buf = connection->query(CMD_SUBSCRIBE_TL_VARIABLE, TraCIBuffer() << beginTime << endTime << objectId << variableNumber << variable1 << variable2 << variable3 << variable4);
-    processSubcriptionResult(buf);
-    ASSERT(buf.eof());
-}
-
-void TraCIScenarioManager::unsubscribeFromTrafficLightVariables(std::string tlId)
-{
-    // unsubscribe from some attributes of the traffic light system
-    // this method is mainly for completeness as traffic lights are not supposed to be removed at runtime
-
-    simtime_t beginTime = 0;
-    simtime_t endTime = SimTime::getMaxTime();
-    std::string objectId = tlId;
-    uint8_t variableNumber = 0;
-
-    TraCIBuffer buf = connection->query(CMD_SUBSCRIBE_TL_VARIABLE, TraCIBuffer() << beginTime << endTime << objectId << variableNumber);
-    ASSERT(buf.eof());
-}
-
-void TraCIScenarioManager::processTrafficLightSubscription(std::string objectId, TraCIBuffer& buf)
-{
-    cModule* tlIfSubmodule = trafficLights[objectId]->getSubmodule("tlInterface");
-    TraCITrafficLightInterface* tlIfModule = dynamic_cast<TraCITrafficLightInterface*>(tlIfSubmodule);
-    if (!tlIfModule) {
-        throw cRuntimeError("Could not find traffic light module %s", objectId.c_str());
-    }
-
-    uint8_t variableNumber_resp;
-    buf >> variableNumber_resp;
-    for (uint8_t j = 0; j < variableNumber_resp; ++j) {
-        uint8_t response_type;
-        buf >> response_type;
-        uint8_t isokay;
-        buf >> isokay;
-        if (isokay != RTYPE_OK) {
-            std::string description = buf.readTypeChecked<std::string>(TYPE_STRING);
-            if (isokay == RTYPE_NOTIMPLEMENTED) {
-                throw cRuntimeError("TraCI server reported subscribing to 0x%2x not implemented (\"%s\"). Might need newer version.", response_type, description.c_str());
-            }
-            else {
-                throw cRuntimeError("TraCI server reported error subscribing to variable 0x%2x (\"%s\").", response_type, description.c_str());
-            }
-        }
-        switch (response_type) {
-        case TL_CURRENT_PHASE:
-            tlIfModule->setCurrentPhaseByNr(buf.readTypeChecked<int32_t>(TYPE_INTEGER), false);
-            break;
-
-        case TL_CURRENT_PROGRAM:
-            tlIfModule->setCurrentLogicById(buf.readTypeChecked<std::string>(TYPE_STRING), false);
-            break;
-
-        case TL_NEXT_SWITCH:
-            tlIfModule->setNextSwitch(buf.readTypeChecked<simtime_t>(getCommandInterface()->getTimeType()), false);
-            break;
-
-        case TL_RED_YELLOW_GREEN_STATE:
-            tlIfModule->setCurrentState(buf.readTypeChecked<std::string>(TYPE_STRING), false);
-            break;
-
-        default:
-            throw cRuntimeError("Received unhandled traffic light subscription result; type: 0x%02x", response_type);
-            break;
-        }
-    }
-}
-
-void TraCIScenarioManager::processSimSubscription(std::string objectId, TraCIBuffer& buf)
-{
-    uint8_t variableNumber_resp;
-    buf >> variableNumber_resp;
-    for (uint8_t j = 0; j < variableNumber_resp; ++j) {
-        uint8_t variable1_resp;
-        buf >> variable1_resp;
-        uint8_t isokay;
-        buf >> isokay;
-        if (isokay != RTYPE_OK) {
-            uint8_t varType;
-            buf >> varType;
-            ASSERT(varType == TYPE_STRING);
-            std::string description;
-            buf >> description;
-            if (isokay == RTYPE_NOTIMPLEMENTED) throw cRuntimeError("TraCI server reported subscribing to variable 0x%2x not implemented (\"%s\"). Might need newer version.", variable1_resp, description.c_str());
-            throw cRuntimeError("TraCI server reported error subscribing to variable 0x%2x (\"%s\").", variable1_resp, description.c_str());
-        }
-
-        if (variable1_resp == VAR_DEPARTED_VEHICLES_IDS) {
-            uint8_t varType;
-            buf >> varType;
-            ASSERT(varType == TYPE_STRINGLIST);
-            uint32_t count;
-            buf >> count;
-            EV_DEBUG << "TraCI reports " << count << " departed vehicles." << endl;
-            for (uint32_t i = 0; i < count; ++i) {
-                std::string idstring;
-                buf >> idstring;
-                // adding modules is handled on the fly when entering/leaving the ROI
-            }
-
-            activeVehicleCount += count;
-            drivingVehicleCount += count;
-        }
-        else if (variable1_resp == VAR_ARRIVED_VEHICLES_IDS) {
-            uint8_t varType;
-            buf >> varType;
-            ASSERT(varType == TYPE_STRINGLIST);
-            uint32_t count;
-            buf >> count;
-            EV_DEBUG << "TraCI reports " << count << " arrived vehicles." << endl;
-            for (uint32_t i = 0; i < count; ++i) {
-                std::string idstring;
-                buf >> idstring;
-
-                if (subscribedVehicles.find(idstring) != subscribedVehicles.end()) {
-                    subscribedVehicles.erase(idstring);
-                    // no unsubscription via TraCI possible/necessary as of SUMO 1.0.0 (the vehicle has arrived)
-                }
-
-                // check if this object has been deleted already (e.g. because it was outside the ROI)
-                cModule* mod = getManagedModule(idstring);
-                if (mod) deleteManagedModule(idstring);
-
-                if (unEquippedHosts.find(idstring) != unEquippedHosts.end()) {
-                    unEquippedHosts.erase(idstring);
-                }
-            }
-
-            if ((count > 0) && (count >= activeVehicleCount) && autoShutdown) autoShutdownTriggered = true;
-            activeVehicleCount -= count;
-            drivingVehicleCount -= count;
-        }
-        else if (variable1_resp == VAR_TELEPORT_STARTING_VEHICLES_IDS) {
-            uint8_t varType;
-            buf >> varType;
-            ASSERT(varType == TYPE_STRINGLIST);
-            uint32_t count;
-            buf >> count;
-            EV_DEBUG << "TraCI reports " << count << " vehicles starting to teleport." << endl;
-            for (uint32_t i = 0; i < count; ++i) {
-                std::string idstring;
-                buf >> idstring;
-
-                // check if this object has been deleted already (e.g. because it was outside the ROI)
-                cModule* mod = getManagedModule(idstring);
-                if (mod) deleteManagedModule(idstring);
-
-                if (unEquippedHosts.find(idstring) != unEquippedHosts.end()) {
-                    unEquippedHosts.erase(idstring);
-                }
-            }
-
-            activeVehicleCount -= count;
-            drivingVehicleCount -= count;
-        }
-        else if (variable1_resp == VAR_TELEPORT_ENDING_VEHICLES_IDS) {
-            uint8_t varType;
-            buf >> varType;
-            ASSERT(varType == TYPE_STRINGLIST);
-            uint32_t count;
-            buf >> count;
-            EV_DEBUG << "TraCI reports " << count << " vehicles ending teleport." << endl;
-            for (uint32_t i = 0; i < count; ++i) {
-                std::string idstring;
-                buf >> idstring;
-                // adding modules is handled on the fly when entering/leaving the ROI
-            }
-
-            activeVehicleCount += count;
-            drivingVehicleCount += count;
-        }
-        else if (variable1_resp == VAR_PARKING_STARTING_VEHICLES_IDS) {
-            uint8_t varType;
-            buf >> varType;
-            ASSERT(varType == TYPE_STRINGLIST);
-            uint32_t count;
-            buf >> count;
-            EV_DEBUG << "TraCI reports " << count << " vehicles starting to park." << endl;
-            for (uint32_t i = 0; i < count; ++i) {
-                std::string idstring;
-                buf >> idstring;
-
-                cModule* mod = getManagedModule(idstring);
-                auto mobilityModules = getSubmodulesOfType<TraCIMobility>(mod);
-                for (auto mm : mobilityModules) {
-                    mm->changeParkingState(true);
-                }
-            }
-
-            parkingVehicleCount += count;
-            drivingVehicleCount -= count;
-        }
-        else if (variable1_resp == VAR_PARKING_ENDING_VEHICLES_IDS) {
-            uint8_t varType;
-            buf >> varType;
-            ASSERT(varType == TYPE_STRINGLIST);
-            uint32_t count;
-            buf >> count;
-            EV_DEBUG << "TraCI reports " << count << " vehicles ending to park." << endl;
-            for (uint32_t i = 0; i < count; ++i) {
-                std::string idstring;
-                buf >> idstring;
-
-                cModule* mod = getManagedModule(idstring);
-                auto mobilityModules = getSubmodulesOfType<TraCIMobility>(mod);
-                for (auto mm : mobilityModules) {
-                    mm->changeParkingState(false);
-                }
-            }
-            parkingVehicleCount -= count;
-            drivingVehicleCount += count;
-        }
-        else if (variable1_resp == getCommandInterface()->getTimeStepCmd()) {
-            uint8_t varType;
-            buf >> varType;
-            ASSERT(varType == getCommandInterface()->getTimeType());
-            simtime_t serverTimestep;
-            buf >> serverTimestep;
-            EV_DEBUG << "TraCI reports current time step as " << serverTimestep << " s." << endl;
-            simtime_t omnetTimestep = simTime();
-            ASSERT(omnetTimestep == serverTimestep);
-        }
-        else if (variable1_resp == VAR_COLLIDING_VEHICLES_IDS) {
-            uint8_t varType;
-            buf >> varType;
-            ASSERT(varType == TYPE_STRINGLIST);
-            uint32_t count;
-            buf >> count;
-            EV_DEBUG << "TraCI reports " << count << " collided vehicles." << endl;
-            for (uint32_t i = 0; i < count; ++i) {
-                std::string idstring;
-                buf >> idstring;
-                cModule* mod = getManagedModule(idstring);
-                if (mod) {
-                    auto mobilityModules = getSubmodulesOfType<TraCIMobility>(mod);
-                    for (auto mm : mobilityModules) {
-                        mm->collisionOccurred(true);
-                    }
-                }
-            }
-        }
-        else {
-            throw cRuntimeError("Received unhandled sim subscription result");
-        }
-    }
-}
-
-void TraCIScenarioManager::processVehicleSubscription(std::string objectId, TraCIBuffer& buf)
-{
-    bool isSubscribed = (subscribedVehicles.find(objectId) != subscribedVehicles.end());
-    double px;
-    double py;
-    std::string edge;
-    double speed;
-    double angle_traci;
-    int signals;
-    double length;
-    double height;
-    double width;
-    int numRead = 0;
-
-    uint8_t variableNumber_resp;
-    buf >> variableNumber_resp;
-    for (uint8_t j = 0; j < variableNumber_resp; ++j) {
-        uint8_t variable1_resp;
-        buf >> variable1_resp;
-        uint8_t isokay;
-        buf >> isokay;
-        if (isokay != RTYPE_OK) {
-            uint8_t varType;
-            buf >> varType;
-            ASSERT(varType == TYPE_STRING);
-            std::string errormsg;
-            buf >> errormsg;
-            if (isSubscribed) {
-                if (isokay == RTYPE_NOTIMPLEMENTED) throw cRuntimeError("TraCI server reported subscribing to vehicle variable 0x%2x not implemented (\"%s\"). Might need newer version.", variable1_resp, errormsg.c_str());
-                throw cRuntimeError("TraCI server reported error subscribing to vehicle variable 0x%2x (\"%s\").", variable1_resp, errormsg.c_str());
-            }
-        }
-        else if (variable1_resp == ID_LIST) {
-            uint8_t varType;
-            buf >> varType;
-            ASSERT(varType == TYPE_STRINGLIST);
-            uint32_t count;
-            buf >> count;
-            EV_DEBUG << "TraCI reports " << count << " active vehicles." << endl;
-            ASSERT(count == activeVehicleCount);
-            std::set<std::string> drivingVehicles;
-            for (uint32_t i = 0; i < count; ++i) {
-                std::string idstring;
-                buf >> idstring;
-                drivingVehicles.insert(idstring);
-            }
-
-            // check for vehicles that need subscribing to
-            std::set<std::string> needSubscribe;
-            std::set_difference(drivingVehicles.begin(), drivingVehicles.end(), subscribedVehicles.begin(), subscribedVehicles.end(), std::inserter(needSubscribe, needSubscribe.begin()));
-            for (std::set<std::string>::const_iterator i = needSubscribe.begin(); i != needSubscribe.end(); ++i) {
-                subscribedVehicles.insert(*i);
-                subscribeToVehicleVariables(*i);
-            }
-
-            // check for vehicles that need unsubscribing from
-            std::set<std::string> needUnsubscribe;
-            std::set_difference(subscribedVehicles.begin(), subscribedVehicles.end(), drivingVehicles.begin(), drivingVehicles.end(), std::inserter(needUnsubscribe, needUnsubscribe.begin()));
-            for (std::set<std::string>::const_iterator i = needUnsubscribe.begin(); i != needUnsubscribe.end(); ++i) {
-                subscribedVehicles.erase(*i);
-                unsubscribeFromVehicleVariables(*i);
-            }
-        }
-        else if (variable1_resp == VAR_POSITION) {
-            uint8_t varType;
-            buf >> varType;
-            ASSERT(varType == POSITION_2D);
-            buf >> px;
-            buf >> py;
-            numRead++;
-        }
-        else if (variable1_resp == VAR_ROAD_ID) {
-            uint8_t varType;
-            buf >> varType;
-            ASSERT(varType == TYPE_STRING);
-            buf >> edge;
-            numRead++;
-        }
-        else if (variable1_resp == VAR_SPEED) {
-            uint8_t varType;
-            buf >> varType;
-            ASSERT(varType == TYPE_DOUBLE);
-            buf >> speed;
-            numRead++;
-        }
-        else if (variable1_resp == VAR_ANGLE) {
-            uint8_t varType;
-            buf >> varType;
-            ASSERT(varType == TYPE_DOUBLE);
-            buf >> angle_traci;
-            numRead++;
-        }
-        else if (variable1_resp == VAR_SIGNALS) {
-            uint8_t varType;
-            buf >> varType;
-            ASSERT(varType == TYPE_INTEGER);
-            buf >> signals;
-            numRead++;
-        }
-        else if (variable1_resp == VAR_LENGTH) {
-            uint8_t varType;
-            buf >> varType;
-            ASSERT(varType == TYPE_DOUBLE);
-            buf >> length;
-            numRead++;
-        }
-        else if (variable1_resp == VAR_HEIGHT) {
-            uint8_t varType;
-            buf >> varType;
-            ASSERT(varType == TYPE_DOUBLE);
-            buf >> height;
-            numRead++;
-        }
-        else if (variable1_resp == VAR_WIDTH) {
-            uint8_t varType;
-            buf >> varType;
-            ASSERT(varType == TYPE_DOUBLE);
-            buf >> width;
-            numRead++;
-        }
-        else {
-            throw cRuntimeError("Received unhandled vehicle subscription result");
-        }
-    }
-
-    // bail out if we didn't want to receive these subscription results
-    if (!isSubscribed) return;
-
-    // make sure we got updates for all attributes
-    if (numRead != 8) return;
-
-    Coord p = connection->traci2omnet(TraCICoord(px, py));
-    if ((p.x < 0) || (p.y < 0)) throw cRuntimeError("received bad node position (%.2f, %.2f), translated to (%.2f, %.2f)", px, py, p.x, p.y);
-
-    Heading heading = connection->traci2omnetHeading(angle_traci);
-
-    cModule* mod = getManagedModule(objectId);
-
-    // is it in the ROI?
-    bool inRoi = !roi.hasConstraints() ? true : (roi.onAnyRectangle(TraCICoord(px, py)) || roi.partOfRoads(edge));
-    if (!inRoi) {
-        if (mod) {
-            deleteManagedModule(objectId);
-            EV_DEBUG << "Vehicle #" << objectId << " left region of interest" << endl;
-        }
-        else if (unEquippedHosts.find(objectId) != unEquippedHosts.end()) {
-            unEquippedHosts.erase(objectId);
-            EV_DEBUG << "Vehicle (unequipped) # " << objectId << " left region of interest" << endl;
-        }
-        return;
-    }
-
-    if (isModuleUnequipped(objectId)) {
-        return;
-    }
-
-    if (!mod) {
-        // no such module - need to create
-        std::string vType = commandIfc->vehicle(objectId).getTypeId();
-        std::string mType, mName, mDisplayString;
-        TypeMapping::iterator iType, iName, iDisplayString;
-
-        TypeMapping::iterator i;
-        iType = moduleType.find(vType);
-        if (iType == moduleType.end()) {
-            iType = moduleType.find("*");
-            if (iType == moduleType.end()) throw cRuntimeError("cannot find a module type for vehicle type \"%s\"", vType.c_str());
-        }
-        mType = iType->second;
-        // search for module name
-        iName = moduleName.find(vType);
-        if (iName == moduleName.end()) {
-            iName = moduleName.find(std::string("*"));
-            if (iName == moduleName.end()) throw cRuntimeError("cannot find a module name for vehicle type \"%s\"", vType.c_str());
-        }
-        mName = iName->second;
-        if (moduleDisplayString.size() != 0) {
-            iDisplayString = moduleDisplayString.find(vType);
-            if (iDisplayString == moduleDisplayString.end()) {
-                iDisplayString = moduleDisplayString.find("*");
-                if (iDisplayString == moduleDisplayString.end()) throw cRuntimeError("cannot find a module display string for vehicle type \"%s\"", vType.c_str());
-            }
-            mDisplayString = iDisplayString->second;
-        }
-        else {
-            mDisplayString = "";
-        }
-
-        if (mType != "0") {
-            addModule(objectId, mType, mName, mDisplayString, p, edge, speed, heading, VehicleSignalSet(signals), length, height, width);
-            EV_DEBUG << "Added vehicle #" << objectId << endl;
-        }
-    }
-    else {
-        // module existed - update position
-        EV_DEBUG << "module " << objectId << " moving to " << p.x << "," << p.y << endl;
-        updateModulePosition(mod, p, edge, speed, heading, VehicleSignalSet(signals));
-    }
-}
-
-void TraCIScenarioManager::processSubcriptionResult(TraCIBuffer& buf)
-{
-    uint8_t cmdLength_resp;
-    buf >> cmdLength_resp;
-    uint32_t cmdLengthExt_resp;
-    buf >> cmdLengthExt_resp;
-    uint8_t commandId_resp;
-    buf >> commandId_resp;
-    std::string objectId_resp;
-    buf >> objectId_resp;
-
-    if (commandId_resp == RESPONSE_SUBSCRIBE_VEHICLE_VARIABLE)
-        processVehicleSubscription(objectId_resp, buf);
-    else if (commandId_resp == RESPONSE_SUBSCRIBE_SIM_VARIABLE)
-        processSimSubscription(objectId_resp, buf);
-    else if (commandId_resp == RESPONSE_SUBSCRIBE_TL_VARIABLE)
-        processTrafficLightSubscription(objectId_resp, buf);
-    else {
-        throw cRuntimeError("Received unhandled subscription result");
-    }
-}
 
 int TraCIScenarioManager::getPortNumber() const
 {
@@ -1184,4 +676,235 @@ void TraCIScenarioManager::lifecycleEvent(SimulationLifecycleEventType eventType
 void TraCIScenarioManager::listenerRemoved()
 {
     delete this;
+}
+
+
+void TraCIScenarioManager::updateHost(const std::vector<VehicleData> hostList){
+    // std::vector<VehicleData> currentHostList = hostList;
+    currentHostList.clear();
+    currentHostList = hostList;
+
+}
+void TraCIScenarioManager::updateOtherHost(const std::vector<VehicleData> hostList){
+    // std::vector<VehicleData> currentHostList = hostList;
+    currentOtherHostList.clear();
+    currentOtherHostList = hostList;
+
+}
+
+void TraCIScenarioManager::updateOtherHostPosition(){
+    for (VehicleData aHost : currentOtherHostList){
+        cModule* mod = getManagedModule(aHost.objectId);
+        if (!mod){
+            auto speed = 0;
+            auto length = 2;  //default values not passed from airmobisim simulator
+            auto height = 2;
+            auto width = 2;
+            std::string id = aHost.objectId;
+            Coord p = Coord(aHost.px, aHost.py, aHost.pz);
+            double angle = aHost.angle;
+            Heading heading = Heading(angle);
+            //copied from the car part
+            std::string vType = "vtype0";  //FIXME: hardcoded for now
+            std::string mType, mName, mDisplayString;
+            TypeMapping::iterator iType, iName, iDisplayString;
+    
+            TypeMapping::iterator i;
+            iType = moduleType.find(vType);
+            if (iType == moduleType.end()) {
+                iType = moduleType.find("*");
+                if (iType == moduleType.end()) throw cRuntimeError("cannot find a module type for vehicle type \"%s\"", vType.c_str());
+            }
+            mType = iType->second;
+            // search for module name
+            iName = moduleName.find(vType);
+            if (iName == moduleName.end()) {
+                iName = moduleName.find(std::string("*"));
+                if (iName == moduleName.end()) throw cRuntimeError("cannot find a module name for vehicle type \"%s\"", vType.c_str());
+            }
+            mName = iName->second;
+            if (moduleDisplayString.size() != 0) {
+                iDisplayString = moduleDisplayString.find(vType);
+                if (iDisplayString == moduleDisplayString.end()) {
+                    iDisplayString = moduleDisplayString.find("*");
+                    if (iDisplayString == moduleDisplayString.end()) throw cRuntimeError("cannot find a module display string for vehicle type \"%s\"", vType.c_str());
+                }
+                mDisplayString = iDisplayString->second;
+            }
+            else {
+                mDisplayString = "";
+            }
+            if (mType != "0") {
+                std::string edge = "NA";
+                VehicleSignalSet  signals(0);
+                addModule(aHost.objectId, mType, mName, mDisplayString, p, aHost.edge, speed, heading, signals, length, height, width);
+                EV_DEBUG << "Added other vehicle #" << aHost.objectId << endl;
+            }
+
+
+        }
+        else {
+            // module existed - update position
+            Coord p = Coord(aHost.px, aHost.py, aHost.pz);
+            double angle = aHost.angle;
+            Heading heading = Heading(angle);
+            VehicleSignalSet signals(0);
+            updateModulePosition(mod, p, aHost.edge, 0, heading, signals);
+            emit(traciModuleUpdatedSignal, mod);
+        }
+    }
+    currentOtherHostList.clear();
+}
+void TraCIScenarioManager::updateHostPosition(){
+    // if(currentHostList.size() == 0){
+    //     throw cRuntimeError("No host data received");
+    // }
+    // std::cout<<"updatehost is called with size = "<< currentHostList.size()<<std::endl;
+    //Delete host module that are not in the simulation anymore
+    for(auto& sHost: subscribedVehicles ){
+        // if the subscribed vehicle is not in the current host list, delete it
+        auto it = std::find_if(currentHostList.begin(), currentHostList.end(), [&sHost](const VehicleData& v) { return v.objectId == sHost; });
+        if (it == currentHostList.end()) {
+            deleteManagedModule(sHost);
+            EV_DEBUG << "Vehicle #" << sHost << " left region of interest" << endl;
+            subscribedVehicles.erase(sHost);
+            
+        }
+    }
+    for(VehicleData aHost: currentHostList){
+        Coord p = connection->traci2omnet(TraCICoord(aHost.px, aHost.py));
+        if ((p.x < 0) || (p.y < 0)) throw cRuntimeError("received bad node position (%.2f, %.2f), translated to (%.2f, %.2f)", aHost.px, aHost.py, p.x, p.y);
+
+        Heading heading = connection->traci2omnetHeading(aHost.angle);
+
+        cModule* mod = getManagedModule(aHost.objectId);
+
+        std::string objectId = aHost.objectId;
+        // if(subscribedVehicles.find(objectId)!= subscribedVehicles.end() && currentHostList.find)
+        // is it in the ROI?
+        bool inRoi = !roi.hasConstraints() ? true : (roi.onAnyRectangle(TraCICoord(aHost.px, aHost.py)) || roi.partOfRoads(aHost.edge));
+        if (!inRoi) {
+            if (mod) {
+                deleteManagedModule(objectId);
+                EV_DEBUG << "Vehicle #" << objectId << " left region of interest" << endl;
+            }
+            else if (unEquippedHosts.find(objectId) != unEquippedHosts.end()) {
+                unEquippedHosts.erase(objectId);
+                EV_DEBUG << "Vehicle (unequipped) # " << objectId << " left region of interest" << endl;
+            }
+            return;
+        }
+
+        if (isModuleUnequipped(objectId)) {
+            return;
+        }
+
+
+        if (!mod) {
+            subscribedVehicles.insert(aHost.objectId);
+            // no such module - need to create
+            // std::string vType = commandIfc->vehicle(aHost.objectId).getTypeId();
+            std::string vType = "vtype0";  //FIXME: hardcoded for now
+            std::string mType, mName, mDisplayString;
+            TypeMapping::iterator iType, iName, iDisplayString;
+    
+            TypeMapping::iterator i;
+            iType = moduleType.find(vType);
+            if (iType == moduleType.end()) {
+                iType = moduleType.find("*");
+                if (iType == moduleType.end()) throw cRuntimeError("cannot find a module type for vehicle type \"%s\"", vType.c_str());
+            }
+            mType = iType->second;
+            // search for module name
+            iName = moduleName.find(vType);
+            if (iName == moduleName.end()) {
+                iName = moduleName.find(std::string("*"));
+                if (iName == moduleName.end()) throw cRuntimeError("cannot find a module name for vehicle type \"%s\"", vType.c_str());
+            }
+            mName = iName->second;
+            if (moduleDisplayString.size() != 0) {
+                iDisplayString = moduleDisplayString.find(vType);
+                if (iDisplayString == moduleDisplayString.end()) {
+                    iDisplayString = moduleDisplayString.find("*");
+                    if (iDisplayString == moduleDisplayString.end()) throw cRuntimeError("cannot find a module display string for vehicle type \"%s\"", vType.c_str());
+                }
+                mDisplayString = iDisplayString->second;
+            }
+            else {
+                mDisplayString = "";
+            }
+    
+            if (mType != "0") {
+                addModule(aHost.objectId, mType, mName, mDisplayString, p, aHost.edge, aHost.speed, heading, VehicleSignalSet(aHost.signal), aHost.length, aHost.height, aHost.width);
+                EV_DEBUG << "Added vehicle #" << aHost.objectId << endl;
+            }
+        }
+        else {
+
+            // module existed - update position
+            EV_DEBUG << "module " << aHost.objectId << " moving to " << p.x << "," << p.y << endl;
+            updateModulePosition(mod, p, aHost.edge, aHost.speed, heading, VehicleSignalSet(aHost.signal));
+            emit(traciModuleUpdatedSignal, mod);
+        }
+
+    }
+
+    currentHostList.clear();
+}
+
+void TraCIScenarioManager::handleNetworkBoundaryResponse(veins_server::Coord2D& topLeftNetBoundary, veins_server::Coord2D& bottomRightNetBoundary){
+    
+    this->topLeftNetBoundary = topLeftNetBoundary;
+    this->bottomRightNetBoundary = bottomRightNetBoundary;
+    
+}
+
+void TraCIScenarioManager::handlePolygonResponse(std::vector<veins_server::PolygonData>& polygons){
+    std::cout<< "Polygon info reached  mw"<< std::endl;
+    this->polygons = polygons;
+    init_traci();
+
+}
+
+void TraCIScenarioManager::updateNetBoundaryAndPolygon(veins_server::Coord2D& topLeftNetBoundary, veins_server::Coord2D& bottomRightNetBoundary, std::vector<veins_server::PolygonData>& polygons){
+    this->topLeftNetBoundary = topLeftNetBoundary;
+    this->bottomRightNetBoundary = bottomRightNetBoundary;
+    this->polygons = polygons; 
+    std::cout<<"updateNetBoundaryAndPolygon is called from traci"<<"test poly " << polygons[0].id << " shape" << polygons[0].coords[0].x <<" "<< polygons[0].coords[0].y<<std::endl;
+}
+
+// /** Handles the response of the requests made earlier to other simulators */
+// void TraCIScenarioManager::handleQueryResponse(std::vector<veins_server::TraCIRequest>& responseList){
+//     std::cout<< "TraCIScenarioManager::handleQueryResponse is called with size " << std::endl;
+//     // throw cRuntimeError("handleQueryResponse is not implemented yet");
+// }
+
+// cModule* TraCIScenarioManager::getManagedTrafficLight(std::string nodeId)
+// {
+//     if (trafficLights.find(nodeId) == trafficLights.end()) return nullptr;
+//     return trafficLights[nodeId];
+// }
+
+std::string TraCIScenarioManager::generateRequestId(){
+    uint64_t id = ++globalRequestCounter;
+    return "TraCIScenarioManager_" + std::to_string(id);
+}
+
+
+void TraCIScenarioManager::handleAsyncQueryResponse(veins_server::TraCIResponse* response){
+    std::string requestId = response->getRequestId();
+    //extra check remote it #FIXME:
+    if (requestId.length() == 0){
+        
+        throw cRuntimeError("TraCIScenarioManager::handleAsyncQueryResponse: received empty requestId");
+    }
+    ASSERT(!requestId.empty());
+    // Find the corresponding callback
+    auto it = pendingRequests.find(requestId);
+    if (it != pendingRequests.end()) {
+        // Execute the callback with the unified response
+        it->second(response);
+        pendingRequests.erase(it);
+    }
+
 }

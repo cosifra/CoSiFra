@@ -19,14 +19,18 @@
 // along with this program; if not, write to the Free Software
 // Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 //
-
+package org.car2x.veins.examples.veins;
 import org.car2x.veins.nodes.RSU;
 import org.car2x.veins.nodes.Scenario;
+import org.car2x.veins.nodes.TrafficLight;
 
 network RSUExampleScenario extends Scenario
 {
     submodules:
         rsu[1]: RSU {
             @display("p=150,140;i=veins/sign/yellowdiamond;is=vs");
+        }
+
+        tls[0]: TrafficLight {
         }
 }

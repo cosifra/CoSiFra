@@ -14,6 +14,15 @@ doc/neddoc
 /.cache/
 /out
 
+grpc_dependency_manager/grpc/
+grpc_dependency_manager/build/
+grpc_dependency_manager/install/
+
+src/**/*.pb.h
+src/**/*.pb.cc
+src/**/*.grpc.pb.h
+src/**/*.grpc.pb.cc
+
 examples/**/results
 examples/**/.tkenvrc
 examples/**/.qtenvrc

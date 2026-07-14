@@ -26,6 +26,7 @@
 
 #include "space_veins/space_veins.h"
 #include "space_veins/modules/mobility/SGP4Mobility/TLE.h"
+#include "veins/base/utils/FindModule.h"
 
 namespace space_veins {
 
@@ -48,6 +49,8 @@ class SPACE_VEINS_API SatelliteInserter : public cSimpleModule
         void createSatellite(TLE tle, unsigned int satNum, unsigned int vectorSize, std::string constellation);
 
         void instantiateSatellite(TLE tle);
+        // data struture to keep track of created satellites, similar to TraCIScenarioManager
+        std::map<std::string, cModule*> satellites;
 
     private:
         std::string pathToTleFile;
@@ -66,5 +69,22 @@ class SPACE_VEINS_API SatelliteInserter : public cSimpleModule
         unsigned int spacebeenzVectorSize = 0;
 
         bool ignoreUnknownSatellites;
+
+    public:
+        const std::map<std::string, cModule*>& getManagedSatellites() const { 
+            return satellites; 
+        }
+        cModule* getManagedSatelliteModule(const std::string& satelliteName){
+            if (satellites.find(satelliteName)== satellites.end()) return nullptr;
+            
+            return satellites[satelliteName]; 
+        }
+};
+class SPACE_VEINS_API SatelliteInserterAccess {
+public:
+    SatelliteInserter* get() {
+        return veins::FindModule<SatelliteInserter*>::findGlobalModule();
+    };
+    
 };
 } // namespace space_veins

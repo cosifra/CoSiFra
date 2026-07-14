@@ -30,7 +30,6 @@ import sys
 from .uav import Uav
 from .simulationparameter import Simulationparameter
 from .repeatedtimer import Repeatedtimer
-from .uavsp import UavSp
 
 import src.logWrapper as logWrapper
 
@@ -43,7 +42,7 @@ class Simulation:
     _highestUid = -1
 
     def __init__(self, directory, stepLength, simTimeLimit, playgroundSizeX, playgroundSizeY, playgroundSizeZ,
-                 linearMobilityFlag, splineMobilityFlag, uavs, polygon_file_path=None, collision_action=None,
+                 linearMobilityFlag, splineMobilityFlag, uavs, runnumber=0, polygon_file_path=None, collision_action=None,
                  speed=None, waypointX=None, waypointY=None,
                  waypointZ=None):
         logWrapper.debug("Initializing...", True)
@@ -51,6 +50,7 @@ class Simulation:
         Simulationparameter.directory = directory
         Simulationparameter.simStartTime = Simulationparameter.current_milli_time()
         Simulationparameter.simTimeLimit = simTimeLimit
+        Simulationparameter.runnumber = runnumber                            
         self._playgroundSizeX = playgroundSizeX
         self._playgroundSizeY = playgroundSizeY
         self._playgroundSizeZ = playgroundSizeZ
@@ -80,7 +80,7 @@ class Simulation:
 
         elapsed = (Simulationparameter.current_milli_time() - Simulationparameter.simStartTime) / 1000.0
         p = 100 / Simulationparameter.simTimeLimit * t
-        logWrapper.debug("t = " + str(t) + "   Elapsed: " +str(elapsed) +"   " + str(p) + " percent completed", True)
+        logWrapper.debug("t = " + str(round(t, 2)) + "   Elapsed: " +str(round(elapsed, 2)) +"   " + str(round(p, 2)) + " percent completed", True)
 
 
     def manageSimulation(self):
@@ -91,17 +91,26 @@ class Simulation:
         self.finishSimulation()
 
     def initializeNodes(self):
-        for uav in self._startUavs:
-            nextUid = self.getNextUid()
-            # for spline mobility
-            if self._splineMobilityFlag:
-                self._managedNodes.append(UavSp(nextUid, self._waypointX[nextUid], self._waypointY[nextUid], self._waypointZ[nextUid], self._speed[nextUid], self._polygon_file_path, self._collision_action))
+        if self._startUavs is not None:
+            for uav in self._startUavs:
+                nextUid = self.getNextUid()
+                
+                if "remove_NodeAtDestination" in uav:
+                    remove_NodeAtDestination = uav["remove_NodeAtDestination"]
+                else:
+                    remove_NodeAtDestination = False
 
-            # for linearmobility
-            else:
-                self._managedNodes.append(Uav(nextUid, Point(uav['startPosX'], uav['startPosY'], uav['startPosZ']),
-                                              Point(uav['endPosX'], uav['endPosY'], uav['endPosZ']), uav['speed'],
-                                              self._polygon_file_path, self._collision_action))
+                angle =0.0 # example hard coded varible pass
+                # for spline mobility
+                if self._splineMobilityFlag:
+                    model_spline = 2
+                    waypoints = [Point(x, y, z) for x, y, z in zip(self._waypointX[nextUid], self._waypointY[nextUid], self._waypointZ[nextUid])]
+                    self._managedNodes.append(Uav(nextUid, waypoints, self._speed[nextUid], self._polygon_file_path, self._collision_action,angle, model_spline, remove_NodeAtDestination))
+
+                # for linearmobility
+                else:
+                    model_linear = 1
+                    self._managedNodes.append(Uav(nextUid, [Point(uav['startPosX'], uav['startPosY'], uav['startPosZ']), Point(uav['endPosX'], uav['endPosY'], uav['endPosZ'])],uav['speed'],self._polygon_file_path, self._collision_action, angle, model_linear, remove_NodeAtDestination))
 
         logWrapper.debug("Initialized " + str(len(self._managedNodes)) + " UAVs", True)
 
@@ -137,7 +146,7 @@ class Simulation:
         return Simulationparameter.simTimeLimit/Simulationparameter.stepLength
 
     @classmethod  # for spline mobility model
-    def from_config_spmob(cls, config, linearMobilityFlag, splineMobilityFlag, directory):
+    def from_config_spmob(cls, config, linearMobilityFlag, splineMobilityFlag, directory, runnumber):
         speed = []
         waypointX = []
         waypointY = []
@@ -158,8 +167,8 @@ class Simulation:
         stepLength, simTimeLimit, playgroundSizeX, playgroundSizeY, playgroundSizeZ = Simulation.load_common_parameters_from_config(config)
 
         return cls(directory, stepLength, simTimeLimit, playgroundSizeX, playgroundSizeY, playgroundSizeZ,
-                   linearMobilityFlag, splineMobilityFlag, uavs, polygon_file_path, collision_action, speed, waypointX,
-                   waypointY, waypointZ)
+                   linearMobilityFlag, splineMobilityFlag, uavs, runnumber, polygon_file_path=polygon_file_path, collision_action=collision_action, speed=speed, waypointX=waypointX,
+                   waypointY=waypointY, waypointZ=waypointZ)
 
     @classmethod  # for linear mobility
     def from_config_linmob(cls, config, linearMobilityFlag, splineMobilityFlag, directory):

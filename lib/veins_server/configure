@@ -56,6 +56,7 @@ if args:
 makemake_flags = ['-f', '--deep', '--make-so', '-I', '.', '-o', 'veins', '-O', 'out', '-p', 'VEINS']
 run_libs = [os.path.join('src', 'veins')]
 run_neds = [os.path.join('src', 'veins')]
+run_neds.append(os.path.join('src', 'veins_libairmobisim'))
 run_imgs = [os.path.join('images')]
 
 

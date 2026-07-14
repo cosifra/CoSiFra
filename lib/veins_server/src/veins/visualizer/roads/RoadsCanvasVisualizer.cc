@@ -57,15 +57,27 @@ void RoadsCanvasVisualizer::initialize(int stage)
             double width = par("lineWidth");
             bool zoom = par("lineWidthZoom");
 
-            auto laneIds = traci->getLaneIds();
-            for (auto laneId : laneIds) {
-                auto coords = traci->lane(laneId).getShape();
+            // auto laneIds = traci->getLaneIds();
+            // for (auto laneId : laneIds) {
+            //     auto coords = traci->lane(laneId).getShape();
 
+            //     auto line = createLine(coords, color, width, zoom);
+            //     figures->addFigure(line);
+            // }
+
+            TraCIScenarioManager* manager = TraCIScenarioManagerAccess().get();
+            auto connection = manager->getConnection();
+            for(auto lane : lanes){
+                std::list<Coord> coords;
+                for(auto traciCoord : lane.coords){
+                    coords.push_back(connection->traci2omnet(TraCICoord(traciCoord.x, traciCoord.y)));
+                }
                 auto line = createLine(coords, color, width, zoom);
                 figures->addFigure(line);
             }
         };
         signalManager.subscribeCallback(manager, TraCIScenarioManager::traciInitializedSignal, onTraciInitialized);
+        
     }
 }
 
@@ -93,3 +105,9 @@ cPolylineFigure* RoadsCanvasVisualizer::createLine(const std::list<veins::Coord>
 
     return line;
 }
+
+void RoadsCanvasVisualizer::processLaneData(const std::vector<veins_server::LaneData>& lanes){
+    this->lanes.clear();
+    this->lanes = lanes;
+}
+

@@ -32,7 +32,6 @@ class Movement:
     def __init__(self):
         self._startPos = Point(0, 0, 0)
         self._endPos = Point(0, 0, 0)
-        self._lastPos = Point(0, 0, 0)
         self._startTime = 0
         self._orientationX = 0
         self._orientationY = 0
@@ -43,12 +42,14 @@ class Movement:
         self._futureTime = 0
         self._futureCoordinate = (0.0, 0.0)
         self._tempStartPos = Point(0, 0, 0)
+        self._lastPos = Point(0, 0, 0)
         self._nextCoordinate = Point(0, 0, 0)
         self._startPosCircle = Point(0, 0, 0)
         self._finalFlag = False
         self._linear_mobility_sp = False  # spline mobility model in use?
         self._waypointsInsertedFlag = False
         self._totalDistance = 0.0
+        self._prevDistance = None
 
 
     def setFinalFlag(self, flag):
@@ -129,6 +130,12 @@ class Movement:
 
     def getTotalDistance(self):
         return self._totalDistance
+    
+    def setPrevDistance(self, prevDistance):
+        self._prevDistance = prevDistance
+
+    def getPrevDistance(self):
+        return self._prevDistance
 
     def getCurrentDirection(self):
         return self._currentDirection
@@ -140,6 +147,15 @@ class Movement:
 
         direction = Point(self.getEndPos().x - self.getTempStartPos().x, self.getEndPos().y - self.getTempStartPos().y, self.getEndPos().z - self.getTempStartPos().z)
         distance = math.sqrt((self.getEndPos().x - self.getTempStartPos().x) ** 2 + (self.getEndPos().y - self.getTempStartPos().y) ** 2 + (self.getEndPos().z - self.getTempStartPos().z) ** 2)
+        
+        if self.getPrevDistance() is None:
+            self.setPrevDistance(distance)
+
+        if not self.getFinalFlag():
+            if (distance > self.getPrevDistance()):
+                self.setFinalFlag(True)
+            else:
+                self.setPrevDistance(distance)
 
         direction = np.array([direction.x, direction.y, direction.z])
         distance = np.array([distance, distance, distance])
@@ -148,3 +164,9 @@ class Movement:
         newDirection = Point(round(array[0], 7), round(array[1], 7), round(array[2], 7))
 
         self.setCurrentDirection(newDirection)
+
+    def getLastPos(self):
+        return self._lastPos
+
+    def setLastPos(self, newPos):
+        self._lastPos = newPos

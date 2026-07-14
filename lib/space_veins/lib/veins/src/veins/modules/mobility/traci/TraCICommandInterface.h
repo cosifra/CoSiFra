@@ -26,12 +26,15 @@
 #include <string>
 #include <stdint.h>
 
+
 #include "veins/modules/mobility/traci/TraCIColor.h"
 #include "veins/base/utils/Coord.h"
 #include "veins/modules/mobility/traci/TraCICoord.h"
 #include "veins/modules/mobility/traci/TraCIConnection.h"
 #include "veins/modules/world/traci/trafficLight/TraCITrafficLightProgram.h"
 #include "veins/modules/utility/HasLogProxy.h"
+#include "veins/modules/interface/Request.h"
+#include "../../../../veins_server/GrpcControlledScheduler.h"
 
 namespace veins {
 
@@ -71,6 +74,7 @@ public:
     std::pair<uint32_t, std::string> getVersion();
     void setApiVersion(uint32_t apiVersion);
     std::pair<double, double> getLonLat(const Coord&);
+    void setOrder(int32_t order);
 
     unsigned getApiVersion() const
     {
@@ -89,7 +93,7 @@ public:
         return versionConfig.timeStepCmd;
     }
 
-    std::pair<TraCICoord, TraCICoord> initNetworkBoundaries(int margin);
+    std::pair<TraCICoord, TraCICoord> initNetworkBoundaries(double x1, double y1, double x2, double y2, int margin);
 
     /**
      * Convert Cartesian coordination to road map position
@@ -111,6 +115,19 @@ public:
      */
     double getDistance(const Coord& position1, const Coord& position2, bool returnDrivingDistance);
 
+    /**
+     * Reads two positions on the road network and an indicator whether the air or the driving distance shall be computed. Returns the according distance.
+     *
+     * @param e1 id of first edge
+     * @param p1 position along first edge
+     * @param e2 id of second edge
+     * @param p2 position along second edge
+     * @param returnDrivingDistance whether to return the driving distance or the air distance
+     * @return the distance between the two positions
+     *
+     */
+    double getDistanceRoad(std::string e1, double p1, std::string e2, double p2, bool returnDrivingDistance);
+
     // Vehicle methods
     /**
      * @brief Adds a vehicle to the simulation.
@@ -126,6 +143,12 @@ public:
      * @return Success indication
      */
     bool addVehicle(std::string vehicleId, std::string vehicleTypeId, std::string routeId, simtime_t emitTime_st = 0, double emitPosition = DEPART_POSITION_BASE, double emitSpeed = DEPART_SPEED_MAX, int8_t emitLane = DEPART_LANE_BEST);
+
+    /**
+     * @brief Queries a list of all vehicles ids.
+     * @return a list of ids of all vehicles currently running within the scenario
+     */
+    std::list<std::string> getVehicleIds();
     class VEINS_API Vehicle {
     public:
         Vehicle(TraCICommandInterface* traci, std::string nodeId)
@@ -279,6 +302,8 @@ public:
 
         std::vector<std::tuple<std::string, int, double, char>> getNextTls();
 
+        double getSlope();
+
     protected:
         TraCICommandInterface* traci;
         TraCIConnection* connection;
@@ -318,6 +343,17 @@ public:
     std::list<std::string> getLaneIds();
     class VEINS_API Lane {
     public:
+        struct VEINS_API Link {
+            std::string approachedLane;
+            std::string approachedInternal;
+            bool hasPrio;
+            bool isOpen;
+            bool hasFoe;
+            std::string state;
+            std::string direction;
+            double length;
+        };
+
         Lane(TraCICommandInterface* traci, std::string laneId)
             : traci(traci)
             , laneId(laneId)
@@ -325,6 +361,7 @@ public:
             connection = &traci->connection;
         }
 
+        std::list<Link> getLinks();
         std::list<Coord> getShape();
         std::string getRoadId();
         double getLength();
@@ -332,6 +369,22 @@ public:
         double getMeanSpeed();
         double getWidth();
         void setDisallowed(std::list<std::string> disallowedClasses);
+
+        /**
+         * Get list of allowed vehicle classes for this lane.
+         * An empty list means all classes are allowed.
+         */
+        std::list<std::string> getAllowed() const;
+
+        /**
+         * Get list of disallowed vehicle classes for this lane.
+         */
+        std::list<std::string> getDisallowed() const;
+
+        /**
+         * Get list of vehicle classes that may change to the left/right neighboring lane.
+         */
+        std::list<std::string> getChangePermissions(int8_t direction) const;
 
     protected:
         TraCICommandInterface* traci;
@@ -404,6 +457,10 @@ public:
 
     // Polygon methods
     std::list<std::string> getPolygonIds();
+    void requestGetAllPolygonShapeAndType(std::string requestId);
+    void requestGetAllLaneShape(std::string requestId);
+    void requestGetNetworkBoundaries(std::string requestId);
+    void requestAddPolygon(std::string polyId, std::string polyType, const TraCIColor& color, bool filled, int32_t layer, const std::list<Coord>& points);
     void addPolygon(std::string polyId, std::string polyType, const TraCIColor& color, bool filled, int32_t layer, const std::list<Coord>& points);
     class VEINS_API Polygon {
     public:
@@ -416,6 +473,9 @@ public:
 
         std::string getTypeId();
         std::list<Coord> getShape();
+        TraCIColor getColor();
+        bool getFilled();
+        double getLineWidth();
         void setShape(const std::list<Coord>& points);
         void remove(int32_t layer);
 
@@ -431,7 +491,7 @@ public:
 
     // Poi methods
     std::list<std::string> getPoiIds();
-    void addPoi(std::string poiId, std::string poiType, const TraCIColor& color, int32_t layer, const Coord& pos);
+    void addPoi(std::string poiId, std::string poiType, const TraCIColor& color, int32_t layer, const Coord& pos, std::string imgFile = "", double width = 1, double height = 1, double angle = 0, std::string icon = "");
     class VEINS_API Poi {
     public:
         Poi(TraCICommandInterface* traci, std::string poiId)
@@ -506,6 +566,28 @@ public:
     std::list<std::string> getVehicleTypeIds();
     double getVehicleTypeMaxSpeed(std::string typeId);
     void setVehicleTypeMaxSpeed(std::string typeId, double maxSpeed);
+    class VEINS_API VehicleType {
+    public:
+        VehicleType(TraCICommandInterface* traci, std::string typeId)
+            : traci(traci)
+            , typeId(typeId)
+        {
+            connection = &traci->connection;
+        }
+        double getMaxSpeed();
+        std::string getVehicleClass();
+        std::string getShapeClass();
+        void setMaxSpeed(double maxSpeed);
+
+    protected:
+        TraCICommandInterface* traci;
+        TraCIConnection* connection;
+        std::string typeId;
+    };
+    VehicleType vehicleType(std::string typeId)
+    {
+        return VehicleType(this, typeId);
+    }
 
     // GuiView methods
     std::list<std::string> getGuiViewIds();
@@ -530,6 +612,7 @@ public:
          * Track the vehicle identified by vehicleId in the Sumo GUI.
          */
         void trackVehicle(std::string vehicleId);
+       
 
     protected:
         TraCICommandInterface* traci;
@@ -561,8 +644,12 @@ private:
     simtime_t genericGetTime(uint8_t commandId, std::string objectId, uint8_t variableId, uint8_t responseId, TraCIConnection::Result* result = nullptr);
     uint8_t genericGetUnsignedByte(uint8_t commandId, std::string objectId, uint8_t variableId, uint8_t responseId, TraCIConnection::Result* result = nullptr);
     int32_t genericGetInt(uint8_t commandId, std::string objectId, uint8_t variableId, uint8_t responseId, TraCIConnection::Result* result = nullptr);
-    std::list<std::string> genericGetStringList(uint8_t commandId, std::string objectId, uint8_t variableId, uint8_t responseId, TraCIConnection::Result* result = nullptr);
+    std::list<std::string> genericGetStringList(uint8_t commandId, std::string objectId, uint8_t variableId, uint8_t responseId, TraCIConnection::Result* result = nullptr, const TraCIBuffer* buf2 = nullptr);
     std::list<Coord> genericGetCoordList(uint8_t commandId, std::string objectId, uint8_t variableId, uint8_t responseId, TraCIConnection::Result* result = nullptr);
+    
+    // omnetpp::cScheduler *scheduler = nullptr;
+    veins_server::GrpcControlledScheduler* scheduler = nullptr;
+    
 };
 
 } // namespace veins

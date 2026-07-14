@@ -52,7 +52,12 @@ TraCICommandInterface::TraCICommandInterface(cComponent* owner, TraCIConnection&
     : HasLogProxy(owner)
     , connection(c)
     , ignoreGuiCommands(ignoreGuiCommands)
-{
+{   
+    scheduler = dynamic_cast<veins_server::GrpcControlledScheduler*>(omnetpp::cSimulation::getActiveSimulation()->getScheduler());
+    if (!scheduler) {
+        throw omnetpp::cRuntimeError("GrpcControlledScheduler not found!");
+    }
+    
 }
 
 bool TraCICommandInterface::isIgnoringGuiCommands()
@@ -95,38 +100,9 @@ void TraCICommandInterface::setApiVersion(uint32_t apiVersion)
     }
 }
 
-std::pair<TraCICoord, TraCICoord> TraCICommandInterface::initNetworkBoundaries(int margin)
+std::pair<TraCICoord, TraCICoord> TraCICommandInterface::initNetworkBoundaries(double x1, double y1, double x2, double y2, int margin)
 {
-    // query road network boundaries
-    TraCIBuffer buf = connection.query(CMD_GET_SIM_VARIABLE, TraCIBuffer() << static_cast<uint8_t>(VAR_NET_BOUNDING_BOX) << std::string("sim0"));
-    uint8_t cmdLength_resp;
-    buf >> cmdLength_resp;
-    uint8_t commandId_resp;
-    buf >> commandId_resp;
-    ASSERT(commandId_resp == RESPONSE_GET_SIM_VARIABLE);
-    uint8_t variableId_resp;
-    buf >> variableId_resp;
-    ASSERT(variableId_resp == VAR_NET_BOUNDING_BOX);
-    std::string simId;
-    buf >> simId;
-    uint8_t typeId_resp;
-    buf >> typeId_resp;
-    ASSERT(typeId_resp == getNetBoundaryType());
-    if (getNetBoundaryType() == TYPE_POLYGON) {
-        // Polygons can have an arbitrary number of tuples, so check that it is actually 2
-        uint8_t npoints;
-        buf >> npoints;
-        ASSERT(npoints == 2);
-    }
-    double x1;
-    buf >> x1;
-    double y1;
-    buf >> y1;
-    double x2;
-    buf >> x2;
-    double y2;
-    buf >> y2;
-    ASSERT(buf.eof());
+
     EV_DEBUG << "TraCI reports network boundaries (" << x1 << ", " << y1 << ")-(" << x2 << ", " << y2 << ")" << endl;
     TraCICoord nb1(x1, y1);
     TraCICoord nb2(x2, y2);
@@ -143,11 +119,17 @@ void TraCICommandInterface::Vehicle::setSpeedMode(int32_t bitset)
 }
 
 void TraCICommandInterface::Vehicle::setSpeed(double speed)
-{
-    uint8_t variableId = VAR_SPEED;
-    uint8_t variableType = TYPE_DOUBLE;
-    TraCIBuffer buf = traci->connection.query(CMD_SET_VEHICLE_VARIABLE, TraCIBuffer() << variableId << nodeId << variableType << speed);
-    ASSERT(buf.eof());
+{   
+    // create  a TraCIRequest to set sumo vehicle speed
+    // forrm a tracirequest to setspeed 
+    veins_server::TraCIRequest request;
+    request.attribute = veins_server::Attribute::SPEED;
+    request.type = veins_server::RequestType::SET;
+    request.category = veins_server::Category::VEHICLE;
+    request.nodeId = nodeId;
+    request.value = speed;
+
+    traci->scheduler->processTraCIRequest(request);
 }
 
 void TraCICommandInterface::Vehicle::setMaxSpeed(double speed)
@@ -342,34 +324,16 @@ std::list<std::string> TraCICommandInterface::Route::getRoadIds()
 }
 
 void TraCICommandInterface::Vehicle::changeRoute(std::string roadId, simtime_t travelTime)
-{
-    if (travelTime >= 0) {
-        uint8_t variableId = VAR_EDGE_TRAVELTIME;
-        uint8_t variableType = TYPE_COMPOUND;
-        int32_t count = 2;
-        uint8_t edgeIdT = TYPE_STRING;
-        std::string edgeId = roadId;
-        uint8_t newTimeT = TYPE_DOUBLE; // has always been seconds as double
-        double newTime = travelTime.dbl();
-        TraCIBuffer buf = connection->query(CMD_SET_VEHICLE_VARIABLE, TraCIBuffer() << variableId << nodeId << variableType << count << edgeIdT << edgeId << newTimeT << newTime);
-        ASSERT(buf.eof());
-    }
-    else {
-        uint8_t variableId = VAR_EDGE_TRAVELTIME;
-        uint8_t variableType = TYPE_COMPOUND;
-        int32_t count = 1;
-        uint8_t edgeIdT = TYPE_STRING;
-        std::string edgeId = roadId;
-        TraCIBuffer buf = connection->query(CMD_SET_VEHICLE_VARIABLE, TraCIBuffer() << variableId << nodeId << variableType << count << edgeIdT << edgeId);
-        ASSERT(buf.eof());
-    }
-    {
-        uint8_t variableId = CMD_REROUTE_TRAVELTIME;
-        uint8_t variableType = TYPE_COMPOUND;
-        int32_t count = 0;
-        TraCIBuffer buf = connection->query(CMD_SET_VEHICLE_VARIABLE, TraCIBuffer() << variableId << nodeId << variableType << count);
-        ASSERT(buf.eof());
-    }
+{   
+    veins_server::TraCIRequest request;
+    request.attribute = veins_server::Attribute::ROUTE;
+    request.type = veins_server::RequestType::CHANGE;
+    request.category = veins_server::Category::VEHICLE;
+    request.nodeId = nodeId;
+
+    request.value = travelTime.dbl();
+    request.subAttributeId = roadId;
+    traci->scheduler->processTraCIRequest(request);
 }
 
 double TraCICommandInterface::Vehicle::getLength()
@@ -1054,6 +1018,50 @@ std::list<std::string> TraCICommandInterface::getPolygonIds()
     return genericGetStringList(CMD_GET_POLYGON_VARIABLE, "", ID_LIST, RESPONSE_GET_POLYGON_VARIABLE);
 }
 
+
+
+void TraCICommandInterface::requestGetAllPolygonShapeAndType(std::string requestId){
+    veins_server::TraCIRequest request;
+    
+    request.requestId = requestId;
+    request.timestamp = simTime().dbl();
+    request.attribute = veins_server::Attribute::SHAPE;
+    request.forAll = true;
+    request.type = veins_server::RequestType::GET;
+    request.category = veins_server::Category::POLYGON;
+    
+    scheduler->processTraCIRequest(request);
+
+    
+}
+
+void TraCICommandInterface::requestGetAllLaneShape(std::string requestId){
+    veins_server::TraCIRequest request;
+    
+    request.requestId = requestId;
+    request.timestamp = simTime().dbl();
+    request.attribute = veins_server::Attribute::SHAPE;
+    request.forAll = true;
+    request.type = veins_server::RequestType::GET;
+    request.category = veins_server::Category::LANE;
+
+    scheduler->processTraCIRequest(request);
+}
+
+void TraCICommandInterface::requestGetNetworkBoundaries(std::string requestId){
+    veins_server::TraCIRequest request;
+    
+    request.requestId = requestId;
+    request.timestamp = simTime().dbl();
+    request.attribute = veins_server::Attribute::BOUNDARIES;
+    request.type = veins_server::RequestType::GET;
+    request.category = veins_server::Category::MAP;
+    scheduler->processTraCIRequest(request);
+
+}
+
+
+
 std::string TraCICommandInterface::Polygon::getTypeId()
 {
     return traci->genericGetString(CMD_GET_POLYGON_VARIABLE, polyId, VAR_TYPE, RESPONSE_GET_POLYGON_VARIABLE);
@@ -1127,6 +1135,27 @@ void TraCICommandInterface::Polygon::setShape(const std::list<Coord>& points)
     }
     TraCIBuffer obuf = connection->query(CMD_SET_POLYGON_VARIABLE, buf);
     ASSERT(obuf.eof());
+}
+
+void TraCICommandInterface::requestAddPolygon(std::string polyId, std::string polyType, const veins::TraCIColor& color, bool filled, int32_t layer, const std::list<Coord>& points){
+    veins_server::TraCIRequest request;
+    request.attribute = veins_server::Attribute::SHAPE;
+    request.forAll = false;
+    request.type = veins_server::RequestType::SET;
+    request.category = veins_server::Category::POLYGON;
+    std::list <veins_server::Coord2D> shapePoints;
+    for (std::list<Coord>::const_iterator i = points.begin(); i != points.end(); ++i) {
+        const TraCICoord& pos = connection.omnet2traci(*i);
+        veins_server::Coord2D pos2d;
+        pos2d.x = static_cast<double>(pos.x);
+        pos2d.y = static_cast<double>(pos.y);
+        shapePoints.push_back(pos2d);
+        
+    }
+    request.polygon = veins_server::Polygon(polyId, polyType, static_cast<const veins::TraCIColor&>(color), filled, layer, shapePoints);
+  
+
+    scheduler->processTraCIRequest(request);
 }
 
 void TraCICommandInterface::addPolygon(std::string polyId, std::string polyType, const TraCIColor& color, bool filled, int32_t layer, const std::list<Coord>& points)

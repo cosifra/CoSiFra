@@ -147,6 +147,12 @@ void SatelliteInserter::createSatellite(TLE tle, unsigned int satNum, unsigned i
     }
     mod->scheduleStart(simTime());
     mod->callInitialize();
+
+    // std::cout << "---------#####Created satellite module: constellation " << constellation << ", satellite number " << satNum << std::endl;
+    std::string satFullName = mod->getFullName();
+    satellites[satFullName] = mod;
+
+    std::cout << "---------##### FUll name : "<< satFullName << std::endl << tle << std::endl;
 }
 
 void SatelliteInserter::instantiateSatellite(TLE tle)

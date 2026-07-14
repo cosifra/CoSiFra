@@ -113,6 +113,10 @@ public:
         ~Polygon() override
         {
         }
+        std::list<Coord> getShape() const
+        {
+            return coords;
+        }
 
     protected:
         friend class AnnotationManager;

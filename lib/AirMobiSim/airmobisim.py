@@ -47,13 +47,17 @@ def main():
     parser = argparse.ArgumentParser(description='Importing configuration-file')
     parser.add_argument('--plot', type=int, required=False, default=0, help='plot vs no plot')
     parser.add_argument('--configuration', action='store', type=str, default="examples/simpleSimulation/simulation.config", help='configuration')
-    parser.add_argument('--omnetpp', action='store_true', help='Start the OmNet++ simulator')
+    parser.add_argument('--omnetpp', action='store_true', help='Start the OMNeT++ simulator')
     parser.add_argument('--show', action='store_true', help='Show the Energy as Plot')
+    parser.add_argument('--r', type=int, default=0, help='Specifies the runnumber that is used as the seed')
 
-    print("""AirMobiSim Simulation (C) 2022 Chair of Networked Systems Modelling TU Dresden.\nVersion: 0.0.1\nSee the license for distribution terms and warranty disclaimer""", flush=True)
     args = parser.parse_args()
     try:
-        homePath = os.environ['AIRMOBISIMHOME']
+        homePath = os.environ.get('AIRMOBISIMHOME')
+        if homePath is None:
+            homePath = os.path.join(os.environ.get('CO_SIM_FRAMEWORK_DIR'), "lib", "AirMobiSim")
+        if homePath is None:
+            raise KeyError
     except KeyError:
         print("AIRMOBISIMHOME-Variable missing. Please do run 'export AIRMOBISIMHOME=" + str(pathlib.Path().resolve()) + "' or copy the statement to your .bashrc, .profile, or .zshrc")
         logWrapper.critical("AIRMOBISIMHOME-Variable missing. Please do run 'export AIRMOBISIMHOME=" + str(pathlib.Path().resolve()) + "' or copy the statement to your .bashrc, .profile, or .zshrc")
@@ -88,7 +92,16 @@ def main():
     if (exists(os.path.dirname(args.configuration) + '/logfile.log')): # Remove logfile if it already exists
         os.remove(os.path.dirname(args.configuration) + '/logfile.log')
 
-    logWrapper.basicConfig(filename=os.path.dirname(args.configuration) + '/logfile.log', encoding='utf-8', level=ll)
+    logNumber = 0
+    freeLogNumberFound = False
+    while not freeLogNumberFound:
+        if (exists(os.path.dirname(args.configuration) + '/logfile' + str(logNumber) + '.log')):
+            logNumber += 1
+        else:
+            freeLogNumberFound = True
+
+    logWrapper.basicConfig(filename=os.path.dirname(args.configuration) + '/logfile' + str(logNumber) + '.log',
+                           encoding='utf-8', level=ll)
 
     validateConfiguration(config)
 
@@ -97,7 +110,7 @@ def main():
     splineMobilityFlag = config['kinetic_model']['splineMobility']
 
     directory = pathlib.Path(args.configuration).parent.resolve()
-    initializeSimulation(config, directory, linearMobilityFlag, splineMobilityFlag)
+    initializeSimulation(config, directory, linearMobilityFlag, splineMobilityFlag, args.r)
 
     # Start the DroCI Bridge - Listen to OmNet++ incomes
     if args.show:
@@ -201,15 +214,13 @@ def validateConfiguration(config):
         sys.exit()
 
     if linearMobilityFlag == 1 and linearUavs is None:
-        logWrapper.critical("No uav is present in the config file to use linear mobility")
-        sys.exit()
+        logWrapper.debug("No uav is present in the config file to use linear mobility simulator will start with 0 UAV")
 
     if splineMobilityFlag == 1 and splineUavs is None:
         logWrapper.critical('No uavsp is present in the config file to use spline mobility')
         sys.exit()
 
-    if linearMobilityFlag == 1 and (any(not checkNumeric(uav['speed'], "uavSpeed (linearMobility)") for uav in linearUavs) or \
-                                    any(uav['speed'] < 0 for uav in linearUavs)):
+    if linearUavs is not None and linearMobilityFlag == 1 and (any(not checkNumeric(uav['speed'], "uavSpeed (linearMobility)") for uav in linearUavs) or any(uav['speed'] < 0 for uav in linearUavs)):
         logWrapper.critical('uav speed must not be negative.')
         sys.exit()
 
@@ -253,11 +264,11 @@ def validateConfiguration(config):
         logWrapper.critical('No polygon file was found in the path')
         sys.exit()
 
-def initializeSimulation(config, directory, linearMobilityFlag, splineMobilityFlag):
+def initializeSimulation(config, directory, linearMobilityFlag, splineMobilityFlag, runnumber):
     global simulation
     if splineMobilityFlag:
         logWrapper.debug("Launch spline mobility")
-        simulation = Simulation.from_config_spmob(config, linearMobilityFlag, splineMobilityFlag, directory)
+        simulation = Simulation.from_config_spmob(config, linearMobilityFlag, splineMobilityFlag, directory, runnumber)
     else:
         logWrapper.debug("Launch linear mobility")
         polygon_file = config['obstacle_detection']['polygon_file']
@@ -265,7 +276,6 @@ def initializeSimulation(config, directory, linearMobilityFlag, splineMobilityFl
         homePath = os.environ['AIRMOBISIMHOME']
 
         polygon_file_path = homePath + '/' + polygon_file
-
         simulation = Simulation(directory,
                                 config['simulation']['stepLength'],
                                 config['simulation']['simTimeLimit'],
@@ -275,6 +285,7 @@ def initializeSimulation(config, directory, linearMobilityFlag, splineMobilityFl
                                 linearMobilityFlag,
                                 splineMobilityFlag,
                                 config['uav'],
+                                runnumber,
                                 polygon_file_path,
                                 config['obstacle_detection']['collision_action'])
 

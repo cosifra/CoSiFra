@@ -1,0 +1,28 @@
+*_pb2_grpc.py
+*_pb2.py
+*_pb2.pyi
+*.pyc
+logfile.log
+mylog.log
+*.log
+.ccache/
+
+#excepttion for airmobisim
+# !lib/AirMobiSim/proto/*
+lib/AirMobiSim/proto/__pycache__/
+lib/AirMobiSim/proto/__pycache__/*
+# for veisn-simu5g project
+
+lib/veins-simu5g/src/Makefile
+lib/veins-simu5g/src/*.so
+lib/veins-simu5g/src/*.dll
+lib/veins-simu5g/src/*.dylib
+lib/veins-simu5g/src/**/*_m.h
+lib/veins-simu5g/src/**/*_m.cc
+
+
+lib/space_veins/protocol_translator/omnet/logfile.log
+
+# ignore pushing inet and simu5G
+# lib/inet/
+# lib/Simu5G/

@@ -2,7 +2,13 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-.PHONY: all space_veins clean_space_veins cleanall_space_veins inet clean_inet cleanall_inet veins_inet clean cleanall makefiles spaceVeinsMakefiles inetMakefiles veinsInetMakefiles checkmakefiles checkInetMakefiles checkVeinsInetMakefiles veins veinsMakefiles checkVeinsMakefiles cleanVncDotfiles
+.PHONY: all space_veins clean_space_veins cleanall_space_veins inet clean_inet cleanall_inet veins_inet clean cleanall makefiles spaceVeinsMakefiles inetMakefiles veinsInetMakefiles checkmakefiles checkInetMakefiles checkVeinsInetMakefiles veins veinsMakefiles checkVeinsMakefiles cleanVncDotfiles grpc_deps
+
+
+GRPC_DEP_MANAGER_DIR ?= $(abspath ./lib/veins/grpc_dependency_manager)
+GRPC_SRC ?= $(GRPC_DEP_MANAGER_DIR)/grpc
+GRPC_INSTALL_DIR ?= $(GRPC_DEP_MANAGER_DIR)/install
+GRPC_INSTALL_MARKER ?= $(GRPC_INSTALL_DIR)/include/grpc
 
 # if lib/veins/out/config.py exists, we can also create command line scripts for running Veins simulations
 VEINS_ADDL_TARGETS =
@@ -18,7 +24,7 @@ else
     SPACE_VEINS_ADDL_TARGETS += bin/space_veins_run
 endif
 
-all: space_veins $(SPACE_VEINS_ADDL_TARGETS)
+all: grpc_deps space_veins $(SPACE_VEINS_ADDL_TARGETS)
 	@echo 'space_Veins compiled successfully'
 
 space_veins: checkmakefiles lib/veins/subprojects/veins_inet/libveins_inet_dbg.so lib/veins/subprojects/veins_inet/libveins_inet.so
@@ -51,9 +57,22 @@ lib/veins/src/libveins.so: checkVeinsMakefiles $(VEINS_ADDL_TARGETS)
 lib/veins/bin/veins_run:
 	cd lib/veins && $(MAKE) bin/veins_run
 
-veins: lib/veins/src/libveins_dbg.so lib/veins/src/libveins.so 
+veins: grpc_deps lib/veins/src/libveins_dbg.so lib/veins/src/libveins.so 
 
+# grpc dependency
+grpc_deps: $(GRPC_INSTALL_MARKER)/grpc.h
+	@echo 'gRPC dependencies already available at $(GRPC_INSTALL_DIR)'
+$(GRPC_INSTALL_MARKER)/grpc.h:
+	@echo 'gRPC dependencies not found. Building in $(GRPC_DEP_MANAGER_DIR)...'
+	$(MAKE) -j$(nproc) -C "$(GRPC_DEP_MANAGER_DIR)" GRPC_SRC="$(GRPC_SRC)" GRPC_INSTALL_DIR="$(GRPC_INSTALL_DIR)"
 # INET
+# 	@if [ -f "$(GRPC_INSTALL_MARKER)/grpc.h" ]; then \
+# 		echo 'gRPC dependencies already available at $(GRPC_INSTALL_DIR)'; \
+# 	else \
+# 		echo 'gRPC dependencies not found. Building in $(GRPC_DEP_MANAGER_DIR)...'; \
+# 		$(MAKE) -j$(nproc) -C "$(GRPC_DEP_MANAGER_DIR)" GRPC_SRC="$(GRPC_SRC)" GRPC_INSTALL_DIR="$(GRPC_INSTALL_DIR)"; \
+# 	fi
+	
 lib/inet/src/libINET_dbg.so: checkInetMakefiles
 	cd lib/inet/src && $(MAKE) MODE=debug
 
