@@ -155,19 +155,19 @@ void ProxyCarApplication::sendUpdate(std::uint64_t sequenceNum, std::uint32_t pa
     myVector.record(myCounter);
 }
 
-void ProxyCarApplication::forceSendUpdate(std::uint64_t sequenceNum, std::uint32_t payloadBytes)
+void ProxyCarApplication::forceSendUpdate(std::uint64_t sequenceNum, std::uint32_t payloadBytes, omnetpp::simtime_t baseTime)
 {
     Enter_Method_Silent();
-    if (lastForcedUpdate == simTime()) return;
-    lastForcedUpdate = simTime();
+    if (lastForcedUpdate == baseTime) return;
+    lastForcedUpdate = baseTime;
 
     // Store pending message parameters
     pendingSeqNum = sequenceNum;
     pendingPayloadBytes = payloadBytes;
 
-    // Schedule send with small random delay (0 to 10ms)
-    simtime_t delay = uniform(1, 3)/1000.0;
-    scheduleAt(simTime() + delay, sendDelayedMsg);
+    // Schedule after the step event currently held by the scheduler.
+    simtime_t delay = SimTime(uniform(1, 3), SIMTIME_MS);
+    scheduleAt(baseTime + delay, sendDelayedMsg);
 }
 
 void ProxyCarApplication::handleMessageWhenUp(omnetpp::cMessage *msg)

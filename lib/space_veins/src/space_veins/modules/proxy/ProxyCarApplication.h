@@ -97,7 +97,7 @@ class ProxyCarApplication : public inet::ApplicationBase, public inet::UdpSocket
 
     // public API to send messages (called externally, not via self-message)
     void sendUpdate(std::uint64_t sequenceNum, std::uint32_t payloadBytes);
-    void forceSendUpdate(std::uint64_t sequenceNum, std::uint32_t payloadBytes);
+    void forceSendUpdate(std::uint64_t sequenceNum, std::uint32_t payloadBytes, omnetpp::simtime_t baseTime);
     std::string getVehicleObjectId() const;
 };
 

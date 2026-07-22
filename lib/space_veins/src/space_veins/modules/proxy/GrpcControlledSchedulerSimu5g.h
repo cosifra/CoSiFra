@@ -37,6 +37,6 @@ class GrpcSchedulerSimu5g : public veins_server::GrpcControlledScheduler {
     virtual const std::vector<VehicleData> getManagedSatelliteList() const override;
 
     protected:
-        void sendApplicationMessages() override;
+        void sendApplicationMessages(omnetpp::simtime_t baseTime) override;
 };
 } // namespace space_veins::proxy

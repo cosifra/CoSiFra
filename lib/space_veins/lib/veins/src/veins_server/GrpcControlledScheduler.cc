@@ -131,7 +131,7 @@ omnetpp::cEvent* GrpcControlledScheduler::takeNextEvent() {
             exit(1);
         }
         //sending messages received from the application simulator
-        sendApplicationMessages();
+        sendApplicationMessages(event->getArrivalTime());
     
     }
     // return omnetpp::cSequentialScheduler::takeNextEvent();
@@ -142,7 +142,8 @@ omnetpp::cEvent* GrpcControlledScheduler::takeNextEvent() {
     return event;
 }
 
-void GrpcControlledScheduler::sendApplicationMessages() {
+void GrpcControlledScheduler::sendApplicationMessages(omnetpp::simtime_t baseTime) {
+    (void)baseTime;
     // Implementation for sending unicast messages
     // This is a placeholder function and should be implemented as per requirements
     
@@ -318,4 +319,4 @@ void GrpcControlledScheduler::processAsyncResponses(){
 
 
 
-} // namespace veins_server 
+} // namespace veins_server
