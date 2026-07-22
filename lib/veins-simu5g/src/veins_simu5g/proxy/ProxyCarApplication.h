@@ -55,7 +55,7 @@ class ProxyCarApplication : public veins::VeinsInetApplicationBase {
 
   public:
     void sendUpdate(std::uint64_t sequenceNum, std::uint32_t payloadBytes);
-    void forceSendUpdate(std::uint64_t sequenceNum, std::uint32_t payloadBytes);   // callable from scheduler
+    void forceSendUpdate(std::uint64_t sequenceNum, std::uint32_t payloadBytes, omnetpp::simtime_t baseTime);
     std::string getVehicleObjectId() const; //return vehicle's ID like flow0.0, flow0.1..
 
 };

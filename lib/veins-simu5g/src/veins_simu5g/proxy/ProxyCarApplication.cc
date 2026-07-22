@@ -175,17 +175,17 @@ void ProxyCarApplication::sendUpdate(std::uint64_t sequenceNum, std::uint32_t pa
     myVector.record(myCounter);
 }
 
-void ProxyCarApplication::forceSendUpdate(std::uint64_t sequenceNum, std::uint32_t payloadBytes) {
+void ProxyCarApplication::forceSendUpdate(std::uint64_t sequenceNum, std::uint32_t payloadBytes, omnetpp::simtime_t baseTime){
     // omnetpp::
     Enter_Method_Silent();   // make *this* module the current context
-    if (lastForcedUpdate == simTime()) return;
-    lastForcedUpdate = simTime();
+    if (lastForcedUpdate == baseTime) return;
+    lastForcedUpdate = baseTime;
     // sendUpdate();                     // timeer send 
-    double randomDelay = uniform(1,3); // random delay between 0 and 1 ms
+    simtime_t delay = SimTime(uniform(1,3), SIMTIME_MS); // random delay between 1 and 3 ms
     timerManager.create(veins::TimerSpecification([this, sequenceNum, payloadBytes]{ sendUpdate(sequenceNum, payloadBytes); })
-                    .oneshotIn(SimTime(randomDelay, SIMTIME_MS)));
+                    .oneshotAt(baseTime + delay));
     std::string name = getParentModule()->getFullName();
-    std::cout<< "forced message sending with random delay of "<< randomDelay <<" ms" << " simtime = "<< simTime() << " sender: " << name << std::endl;
+    std::cout<< "forced message sending with random delay of "<< delay <<" ms" << " simtime = "<< simTime() << " sender: " << name << std::endl;
 }
 
 void ProxyCarApplication::finish() {

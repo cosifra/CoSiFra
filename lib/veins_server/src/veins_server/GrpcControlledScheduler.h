@@ -67,7 +67,7 @@ private:
     void processAsyncResponses();
 
 protected:
-    virtual void sendApplicationMessages();
+    virtual void sendApplicationMessages(omnetpp::simtime_t baseTime);
     // std::uint64_t currentSequenceNum = 0;
     std::vector<veins_server::Message> pendingMessages;
     std::vector<veins_server::Message> getPendingMessages();

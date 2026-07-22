@@ -42,6 +42,6 @@ class GrpcSchedulerSimu5g : public veins_server::GrpcControlledScheduler {
     std::vector<std::uint64_t> getAndClearDeletedMessageSequenceNumbers() override;
 
     protected:
-        void sendApplicationMessages() override;
+        void sendApplicationMessages(omnetpp::simtime_t baseTime) override;
 };
 } // namespace veins_simu5g

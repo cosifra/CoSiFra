@@ -32,7 +32,7 @@ using namespace omnetpp;
 namespace veins_simu5g::proxy{
 Register_Class(GrpcSchedulerSimu5g);
 
-void veins_simu5g::proxy::GrpcSchedulerSimu5g::sendApplicationMessages(){
+void veins_simu5g::proxy::GrpcSchedulerSimu5g::sendApplicationMessages(omnetpp::simtime_t baseTime){
     
     // std::uint64_t seqNumber = sequenceNum;
     
@@ -79,7 +79,7 @@ void veins_simu5g::proxy::GrpcSchedulerSimu5g::sendApplicationMessages(){
         }
         if (auto* proxy = dynamic_cast<veins_simu5g::proxy::ProxyCarApplication*>(app)) {
             omnetpp::cContextSwitcher ctx(proxy);
-            proxy->forceSendUpdate(msg.sequenceNumber, msg.payloadSize);   // or proxy->forceBeacon();
+            proxy->forceSendUpdate(msg.sequenceNumber, msg.payloadSize, baseTime);   // or proxy->forceBeacon();
             
             
         }
