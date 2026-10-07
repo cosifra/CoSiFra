@@ -1,0 +1,314 @@
+#
+# Copyright (C) 2026 Touhid Hossain Pritom <pritom.touhid@gmail.com>
+#
+# Documentation for these modules is at https://www.cms-labs.org/research/software/cosifra/
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 2 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program; if not, write to the Free Software
+# Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+#
+
+services:
+
+  # AirMobiSim Protocol Translator
+  airmobisim:
+    build:
+      context: ..
+      dockerfile: docker/airmobisim/Dockerfile
+      network: host
+    container_name: airmobisim_translator
+    expose:
+      - "50053"
+    # Published to host so dashboard_server.py can poll GetManagedHosts
+    # for the live UAV positions shown on the dashboard map.
+    ports:
+      - "127.0.0.1:50053:50053"
+    dns:
+      - 1.1.1.1
+      - 8.8.8.8
+    volumes:
+      - ..:/workspace/co_sim_framework
+      - ./airmobisim/docker-env.sh:/opt/docker-env.sh
+      - ./airmobisim/entrypoint-with-env.sh:/usr/local/bin/entrypoint-with-env-veins.sh
+    environment:
+      CO_SIM_FRAMEWORK_DIR: /workspace/co_sim_framework
+      AIRMOBISIMHOME: /workspace/co_sim_framework/lib/AirMobiSim
+      PYTHONPATH: /workspace/co_sim_framework
+    
+    restart: "no"
+
+  # SUMO Protocol Translator
+  sumo:
+    build:
+      context: ..
+      dockerfile: docker/sumo/Dockerfile
+      network: host
+      args:
+        SUMO_VERSION: "1.21.0"
+        
+    container_name: sumo_translator
+    expose:
+      - "50051"
+    # Published to host so dashboard_server.py can poll GetManagedHosts
+    # for the live vehicle positions shown on the dashboard map.
+    ports:
+      - "127.0.0.1:50051:50051"
+    dns:
+      - 1.1.1.1
+      - 8.8.8.8
+    volumes:
+      - ..:/workspace/co_sim_framework
+      # Forward the selected host/VNC X11 display to SUMO GUI.
+      - /tmp/.X11-unix:/tmp/.X11-unix:rw
+      - ./sumo/docker-env.sh:/opt/docker-env-sumo.sh
+    environment:
+      CO_SIM_FRAMEWORK_DIR: /workspace/co_sim_framework
+      PYTHONPATH: /workspace/co_sim_framework
+      SUMOHOME: /opt/sumo
+      DISPLAY: "${DISPLAY:-:0}"
+      QT_X11_NO_MITSHM: "1"
+      LSAN_OPTIONS: detect_leaks=0
+      UBSAN_OPTIONS: halt_on_error=0
+      SUMO_RUN_COMMAND: sumoD
+    # Use SUMO_RUN_COMMAND=sumoD for a headless run.
+    command:
+      - poetry
+      - --directory
+      - /workspace/co_sim_framework
+      - run
+      - python
+      - sumo_protocol_translator.py
+      - -c
+      - ${SUMO_RUN_COMMAND:-sumoD}
+      - -p
+      - "9998"
+    restart: "no"
+  # VeinsServer / OMNeT++ Protocol Translator
+  veins_server:
+    build:
+      context: ..
+      dockerfile: docker/veins_server/Dockerfile
+      network: host
+      args:
+        OPP_VERSION: "6.0.2"
+    container_name: veins_translator
+    expose:
+      - "50052"
+    # For host-side debugging, temporarily publish the port:
+    # ports:
+    #   - "127.0.0.1:50052:50052"
+    dns:
+      - 1.1.1.1
+      - 8.8.8.8
+    volumes:
+      - ..:/workspace/co_sim_framework
+      - ccache-veins:/ccache
+      # Forward the host X11 socket so OMNeT++ Qtenv can create a window.
+      - /tmp/.X11-unix:/tmp/.X11-unix:rw
+      # Authenticate Qtenv to the selected host/VNC X11 display without xhost. alternative: xhost +local: revoke xhost -local: if missing run sudo apt install x11-xserver-utils
+      # - ${HOME}/.Xauthority:/tmp/.Xauthority:ro
+      - ./veins_server/docker-env.sh:/opt/docker-env-veins.sh
+      - ./veins_server/entrypoint-with-env.sh:/usr/local/bin/entrypoint-with-env-veins.sh
+      - ./veins_server/compile-project.sh:/opt/compile-project.sh
+      
+    environment:
+      CO_SIM_FRAMEWORK_DIR: /workspace/co_sim_framework
+      PYTHONPATH: /workspace/co_sim_framework
+      OMNETPP_ROOT: /opt/omnetpp
+      DISPLAY: "${DISPLAY:-:0}"
+      # XAUTHORITY: /tmp/.Xauthority
+      # Qt shared-memory transport does not work reliably across the
+      # container boundary; use the X11 socket instead.
+      QT_X11_NO_MITSHM: "1"
+      GRPC_DEP_MANAGER_DIR: /workspace/co_sim_framework/lib/veins_server/grpc_dependency_manager
+      SPACE_VEINS_ROOT: /workspace/co_sim_framework/lib/space_veins
+      VEINS_SERVER_RUN_COMMAND: Cmdenv
+
+    command:
+      - poetry
+      - --directory
+      - /workspace/co_sim_framework
+      - run
+      - python
+      - omnet_protocol_translator.py
+      - -p
+      - "50052"
+      - -c
+      - ${VEINS_SERVER_RUN_COMMAND:-Cmdenv}
+    restart: "no"
+
+    
+
+
+
+  # space_veins / OMNeT++ Protocol Translator
+  space_veins:
+    build:
+      context: ..
+      dockerfile: docker/space_veins/Dockerfile
+      network: host
+    container_name: space_veins_translator
+    expose:
+      - "50056"
+    # For host-side debugging, temporarily publish the port:
+    # ports:
+    #   - "127.0.0.1:50056:50056"
+    dns:
+      - 1.1.1.1
+      - 8.8.8.8
+    volumes:
+      - ..:/workspace/co_sim_framework
+      - ccache-space-veins:/ccache
+      # Forward the selected host/VNC X11 display to OMNeT++ Qtenv.
+      - /tmp/.X11-unix:/tmp/.X11-unix:rw
+      - ./space_veins/docker-env.sh:/opt/docker-env-space.sh
+      - ./space_veins/entrypoint-with-env.sh:/usr/local/bin/entrypoint-with-env-veins.sh
+      - ./space_veins/compile-project.sh:/opt/compile-project.sh
+        
+    environment:
+      # PATH: /opt/omnetpp/bin:$PATH
+      CO_SIM_FRAMEWORK_DIR: /workspace/co_sim_framework
+      DISPLAY: "${DISPLAY:-:0}"
+      QT_X11_NO_MITSHM: "1"
+      GRPC_DEP_MANAGER_DIR: /workspace/co_sim_framework/lib/space_veins/lib/veins/grpc_dependency_manager
+      GRPC_SRC: /workspace/co_sim_framework/lib/space_veins/lib/veins/grpc_dependency_manager/grpc
+      GRPC_INSTALL_DIR: /workspace/co_sim_framework/lib/space_veins/lib/veins/grpc_dependency_manager/install
+      # PYTHONPATH: /workspace/co_sim_framework
+      # OMNETPP_ROOT: /opt/omnetpp
+      SPACE_VEINS_RUN_COMMAND: Cmdenv
+    # Use SPACE_VEINS_RUN_COMMAND=Cmdenv for a headless run.
+    command:
+      - poetry
+      - --directory
+      - /workspace/co_sim_framework/lib/space_veins/protocol_translator/omnet
+      - run
+      - python
+      - omnet_protocol_translator.py
+      - -p
+      - "50056"
+      - -c
+      - ${SPACE_VEINS_RUN_COMMAND:-Cmdenv}
+    restart: "no"
+
+  # Application Protocol Translator
+  application:
+    build:
+      context: ..
+      dockerfile: docker/application/Dockerfile
+      network: host
+    container_name: application_translator
+    expose:
+      - "50055"
+    # For host-side debugging, temporarily publish the port:
+    # ports:
+    #   - "127.0.0.1:50055:50055"
+    dns:
+      - 1.1.1.1
+      - 8.8.8.8
+    volumes:
+      - ..:/workspace/co_sim_framework
+      - ./application/docker-env.sh:/opt/docker-env.sh
+      - ./application/entrypoint-with-env.sh:/usr/local/bin/entrypoint-with-env.sh
+    environment:
+      CO_SIM_FRAMEWORK_DIR: /workspace/co_sim_framework
+      PYTHONPATH: /workspace/co_sim_framework/lib/application_sim
+    command:
+      - poetry
+      - --directory
+      - /workspace/co_sim_framework/lib/application_sim
+      - run
+      - python
+      - application_protocol_translator.py
+    restart: "no"
+
+  # CoSiFRA middleware
+  cosifra:
+    build:
+      context: ..
+      dockerfile: docker/cosifra/Dockerfile
+      network: host
+    container_name: cosifra_middleware
+    depends_on:
+      - sumo
+      - airmobisim
+      - veins_server
+      - space_veins
+      - application
+    dns:
+      - 1.1.1.1
+      - 8.8.8.8
+    volumes:
+      - ..:/workspace/co_sim_framework
+      - ./cosifra/docker-env.sh:/opt/docker-env.sh
+      - ./cosifra/entrypoint-with-env.sh:/usr/local/bin/entrypoint-with-env.sh
+    environment:
+      CO_SIM_FRAMEWORK_DIR: /workspace/co_sim_framework
+      PYTHONPATH: /workspace/co_sim_framework
+      COSIFRA_WAIT_FOR_SERVICES: sumo:50051,airmobisim:50053,veins_server:50052,space_veins:50056,application:50055
+      COSIFRA_WAIT_TIMEOUT: "180"
+    command:
+      - sleep
+      - infinity
+    # Run manually inside the container with:
+    #   poetry --directory /workspace/co_sim_framework run python \
+    #     run_middleware.py --config example/simpleCoSimulation/sim_config.json
+    restart: "no"
+
+  # COSIFRA dashboard - opt-in: `docker compose --profile dashboard up -d`.
+  dashboard_backend:
+    platform: linux/amd64
+    build:
+      context: ..
+      dockerfile: docker/dashboard/Dockerfile.backend
+      args:
+        # Must equal volumes/working_dir below: dashboard_server.py calls
+        # `docker compose` against the host daemon, so it needs to see itself
+        # at its real host path. ${PWD} resolves per-machine, run from repo root.
+        PROJECT_DIR: ${PWD}
+    container_name: dashboard_backend
+    profiles: ["dashboard"]
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ${PWD}:${PWD}
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      CO_SIM_FRAMEWORK_DIR: ${PWD}
+      SUMO_GRPC_ENDPOINT: sumo_translator:50051
+      AIRMOBISIM_GRPC_ENDPOINT: airmobisim_translator:50053
+    working_dir: ${PWD}
+    restart: "no"
+
+  dashboard_frontend:
+    platform: linux/amd64
+    build:
+      context: ../COSIFRA-Dashboard
+      dockerfile: ../docker/dashboard/Dockerfile.frontend
+    container_name: dashboard_frontend
+    profiles: ["dashboard"]
+    ports:
+      - "127.0.0.1:5173:5173"
+    volumes:
+      - ../COSIFRA-Dashboard:/app
+      - dashboard-node-modules:/app/node_modules
+    environment:
+      DASHBOARD_BACKEND_HOST: dashboard_backend
+    restart: "no"
+
+
+volumes:
+  ccache-veins:
+  ccache-space-veins:
+  dashboard-node-modules:

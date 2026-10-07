@@ -1,0 +1,14 @@
+{
+    "simulation_name": "Application Simulation",
+    "simulation_max_time": 200000,
+    "simulation_step_length": 0.1,
+    "time_unit": "seconds",
+    "logging": {
+        "log_level": "DEBUG",
+        "log_file_name": "logging"
+    },
+    "output": {
+        "save_results": true,
+        "results_file": "results.csv"
+    }
+}

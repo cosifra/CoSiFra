@@ -1,0 +1,44 @@
+:root {
+  --bg-page: #cfe9f5;
+  --bg-page-dark: #a9d6ed;
+  --card-bg: #6cc5ee;
+  --card-bg-2: #8fd5f3;
+  --card-border: #2d8fbb;
+  --card-shadow: 0 4px 0 #2d8fbb, 0 8px 16px rgba(0, 0, 0, 0.18);
+  --card-radius: 18px;
+  --metric-bg: #b9e3f4;
+  --metric-stroke: #f5c84a;
+  --metric-text: #1f3b54;
+  --status-online: #4cd964;
+  --status-offline: #ff3b30;
+  --highlight: #f5c84a;
+  --terminal-bg: #0e0e0e;
+  --terminal-text: #d8d8d8;
+  --entities-bg: #0e0e0e;
+  --entities-text: #ececec;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue',
+    Arial, sans-serif;
+  color: #1d2733;
+  background: #ffffff;
+}
+
+button {
+  font-family: inherit;
+}
+
+::selection {
+  background: var(--highlight);
+  color: #1d2733;
+}

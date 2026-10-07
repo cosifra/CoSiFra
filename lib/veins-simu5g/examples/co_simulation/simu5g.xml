@@ -1,0 +1,6 @@
+<!-- Adapted from
+	https://github.com/Unipisa/Simu5G/blob/80a10dc96c23G0ea7823da7a5567c9f218e2730c0/simulations/NR/tutorial/demo.xml
+-->
+<config>
+	<interface hosts='*' address='10.x.x.x' netmask='255.255.255.0'/>
+</config>

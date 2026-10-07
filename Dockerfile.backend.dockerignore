@@ -1,0 +1,8 @@
+*
+!pyproject.toml
+!poetry.lock
+!poetry.toml
+!dashboard_server.py
+!scenario_manager.py
+!cosim_middleware
+!cosim_middleware/**

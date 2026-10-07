@@ -1,0 +1,48 @@
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# FastAPI backend for the COSIFRA dashboard, as the `dashboard_backend`
+# service in docker/docker-compose.yml.
+
+FROM python:3.11-slim-bookworm AS python_stage
+
+FROM mcr.microsoft.com/devcontainers/base:jammy
+
+ARG POETRY_VERSION=1.8.4
+
+# jammy only ships python3.11 as a stale pre-release build; graft a real one.
+COPY --from=python_stage /usr/local /usr/local
+RUN ldconfig
+
+# docker/docker-compose CLIs, used against the socket mounted at runtime.
+RUN apt-get update && export DEBIAN_FRONTEND=noninteractive && \
+    apt-get install -y --no-install-recommends \
+        docker.io \
+        docker-compose-v2 \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV POETRY_NO_INTERACTION=1 \
+    POETRY_KEYRING_ENABLED=false \
+    POETRY_VIRTUALENVS_IN_PROJECT=false \
+    POETRY_VIRTUALENVS_PATH=/opt/poetry-venvs-dashboard
+RUN python3.11 -m pip install --no-cache-dir "poetry==${POETRY_VERSION}" && \
+    mkdir -p /opt/poetry-venvs-dashboard
+
+# Must match docker-compose.yml's runtime working_dir/volume (${PWD}): the
+# backend shells out to `docker compose -f <this path>/docker-compose.yml`
+# against the host daemon, so this container needs to sit at its real host
+# path, not an arbitrary one.
+ARG PROJECT_DIR=/workspace/co_sim_framework
+WORKDIR ${PROJECT_DIR}
+
+# package-mode = false in pyproject.toml - poetry only needs these three
+# files to install dependencies, no source tree. Everything else (lib/,
+# federates/, example/, scenarios/, ...) arrives via the runtime bind mount,
+# so there's no reason to copy any of it into the image.
+COPY pyproject.toml poetry.lock poetry.toml ./
+RUN poetry env use python3.11 && poetry install --with dev
+
+COPY dashboard_server.py scenario_manager.py ./
+COPY cosim_middleware/ ./cosim_middleware/
+
+CMD ["poetry", "run", "uvicorn", "dashboard_server:app", "--host", "0.0.0.0", "--port", "8000"]

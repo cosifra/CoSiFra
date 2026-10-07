@@ -1,0 +1,29 @@
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# Vue 3 / Vite dev server for the COSIFRA dashboard, as the `dashboard_frontend`
+# service in docker/docker-compose.yml. Runs `npm run dev` with hot-reload;
+# the source is bind-mounted at runtime, this image only bakes in Node and
+# node_modules.
+
+FROM node:20-bookworm-slim AS node_stage
+
+FROM mcr.microsoft.com/devcontainers/base:jammy
+
+# jammy only ships Node 12. Copy the full /usr/local tree rather than
+# individual bin/ files: npm's bin entry is a symlink resolved relative to
+# its real location, so copying it alone breaks that.
+COPY --from=node_stage /usr/local /usr/local
+RUN ldconfig
+
+WORKDIR /app
+
+# Baked into the image so the first `docker compose up` doesn't need to run
+# `npm ci` against the bind mount; dashboard-node-modules (docker-compose.yml)
+# keeps this directory from being shadowed by it afterward.
+COPY package.json package-lock.json ./
+RUN npm ci
+
+COPY . .
+
+CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0"]

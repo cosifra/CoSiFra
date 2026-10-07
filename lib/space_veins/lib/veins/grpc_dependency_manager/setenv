@@ -1,0 +1,8 @@
+#!/bin/echo Error. Aborting. Instead of running this script, please use: source
+
+
+# Add grpc source dir where the grpc source code will be downloaded
+GRPC_SRC="$(pwd)/grpc"
+export GRPC_SRC
+GRPC_INSTALL_DIR="$(pwd)/install"
+export GRPC_INSTALL_DIR
