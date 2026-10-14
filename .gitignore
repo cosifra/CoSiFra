@@ -146,3 +146,4 @@ scenarios/
 # Org-specific TLS proxy certs some networks need to trust for the build;
 # see README-Dashboard.md's troubleshooting section.
 docker/dashboard/certs/
+Installation-Guide-CoSiFra.md
