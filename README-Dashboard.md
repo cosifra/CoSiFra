@@ -144,4 +144,23 @@ docker compose -f docker/docker-compose.yml --profile dashboard up -d
 - **Build fails with `self-signed certificate in certificate chain`** — your
   network has a TLS-inspecting proxy (corporate security software). Disable
   it for the build, or trust its root CA inside the image.
+- **`Start` fails with `Timeout for omnet port file`, and `docker logs
+  veins_translator` (or `space_veins_translator`) shows `CMake Error ...
+  does not contain a CMakeLists.txt file`** — `veins_server` and `space_veins`
+  each vendor their own copy of gRPC's C++ source and build it from scratch
+  at container startup. The clone command CoSiFra uses
+  (`git clone --recurse-submodules --depth 1 --shallow-submodules`) is
+  unreliable for doubly-nested submodules (gRPC → c-ares → c-ares's own
+  nested submodule) and can silently leave `third_party/cares/cares` empty,
+  which fails the whole gRPC build and crashes the simulation on `Start`.
+  Fix by finishing the submodule clone manually, then force-recreating the
+  affected container(s):
+  ```bash
+  cd lib/veins_server/grpc_dependency_manager/grpc && git submodule update --init --recursive && cd -
+  cd lib/space_veins/lib/veins/grpc_dependency_manager/grpc && git submodule update --init --recursive && cd -
+
+  docker compose -f docker/docker-compose.yml up -d --force-recreate veins_server space_veins
+  ```
+  This is non-deterministic — it depends on network conditions during the
+  container's own clone — so it can happen on one build and not the next.
 
