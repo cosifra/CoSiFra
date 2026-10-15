@@ -10,17 +10,18 @@ Vue 3 front-end + FastAPI back-end for the CoSiFra co-simulation stack.
 
 ## First-time setup
 
-Required once, regardless of which startup method below you use - including
-all-Docker. `generate_clientServer_from_protos.sh` generates the gRPC stub
-files every federate (and the dashboard) imports; they're gitignored, not
-shipped in the repo, and every container reaches them through the bind mount
-of this same directory - there's nothing Docker-side that generates them on
-its own, so this host step can't be skipped.
+Required once, on the host, before any startup method below - including
+all-Docker. Generates the gRPC stub files every federate and the dashboard
+import; not shipped in the repo, nothing Docker-side generates them.
 
-```
+```bash
 poetry install
 ./generate_clientServer_from_protos.sh
-docker compose -f docker/docker-compose.yml build       # ~1h on first build
+
+# ~1h on first build. If this fails with "additional privileges requested",
+# see Troubleshooting below.
+docker compose -f docker/docker-compose.yml build --print > /tmp/cosifra-bake.json
+docker buildx bake --allow=network.host -f /tmp/cosifra-bake.json
 ```
 
 ## Every-time startup (three shells)
@@ -40,15 +41,16 @@ Then open http://localhost:5173.
 
 ## All-in-Docker (alternative to the three shells)
 
-Still needs [First-time setup](#first-time-setup) done once on the host first
-(same reason: the generated gRPC stubs reach every container through the bind
-mount, nothing generates them Docker-side). From there, the dashboard can
-also run inside Docker, as two more services (`dashboard_backend`,
-`dashboard_frontend`) gated behind a `dashboard` profile:
+Still needs [First-time setup](#first-time-setup) done once on the host first.
+From there, the dashboard runs inside Docker too, as two more services
+(`dashboard_backend`, `dashboard_frontend`) gated behind a `dashboard` profile:
 
 ```bash
 # Simulation stack only (unchanged)
 docker compose -f docker/docker-compose.yml up -d
+
+# Dashboard images (first time only - no --allow needed, these two don't use network:host)
+docker compose -f docker/docker-compose.yml --profile dashboard build dashboard_backend dashboard_frontend
 
 # Simulation stack + dashboard
 docker compose -f docker/docker-compose.yml --profile dashboard up -d
@@ -64,10 +66,6 @@ Notes:
   running it on the host - it needs `docker exec`/`docker compose`/`docker stats`).
 - Both images build for `linux/amd64`. Drop the `platform:` lines in
   `docker/docker-compose.yml` to build natively instead.
-- `Dockerfile.backend.dockerignore` (repo root) scopes `dashboard_backend`'s
-  build to just the files it needs (`pyproject.toml`, `dashboard_server.py`,
-  `scenario_manager.py`, `cosim_middleware/`) instead of the full repo -
-  BuildKit picks it up automatically by name, nothing to configure.
 
 ### After changing code, do you need to rebuild?
 
@@ -110,4 +108,40 @@ docker compose -f docker/docker-compose.yml --profile dashboard up -d
 docker compose -f docker/docker-compose.yml --profile dashboard build
 docker compose -f docker/docker-compose.yml --profile dashboard up -d
 ```
+
+## Troubleshooting
+
+- **`build` fails with `additional privileges requested: pass "--allow=network.host"`**
+  — some of CoSiFra's own Dockerfiles (`sumo`, `application`, `cosifra`, etc.)
+  request `network: host` during their build step; newer Docker Compose
+  versions gate this behind an explicit opt-in that `docker compose build`
+  has no flag for. Print the equivalent build plan and feed it to `buildx`
+  directly instead:
+  ```bash
+  docker compose -f docker/docker-compose.yml build --print > /tmp/cosifra-bake.json
+  docker buildx bake --allow=network.host -f /tmp/cosifra-bake.json
+  ```
+  If `--print` itself fails with `failed to get console: provided file is
+  not a console`, add `--progress=plain` right after `compose`:
+  `docker compose --progress=plain -f docker/docker-compose.yml build --print > /tmp/cosifra-bake.json`.
+- **`Start` reports `docker-compose file not found`** — you are not running
+  the backend from the repo root (where `dashboard_server.py` itself lives).
+- **`Start` reports `'cosifra_middleware' failed to reach running state`** —
+  the middleware container's entrypoint waits for every federate service to
+  open its gRPC port (up to 180s, `COSIFRA_WAIT_TIMEOUT` in the compose file).
+  Check `docker logs cosifra_middleware` and `docker logs <federate>_translator`
+  to see which federate failed to start.
+- **All container HTTP requests time out during build** — check for a stale
+  proxy in Docker Desktop → Settings → Resources → Proxies. If the proxy
+  isn't reachable, container traffic hangs. Set it to `None` or `System`.
+- **`Command not found: uvicorn`** — a fresh Poetry venv was created without
+  installing dependencies. Run `poetry install` from the repo root.
+- **Dashboard can't reach Docker at all / `docker CLI not found on PATH`** —
+  `dashboard_server.py` shells out to the `docker` binary directly (`exec`,
+  `compose`, `stats`, `ps`). If you're using Podman instead (see root
+  `README.md`), make sure a `docker`-compatible CLI is on `PATH` and
+  `/var/run/docker.sock` resolves to it.
+- **Build fails with `self-signed certificate in certificate chain`** — your
+  network has a TLS-inspecting proxy (corporate security software). Disable
+  it for the build, or trust its root CA inside the image.
 
