@@ -76,6 +76,7 @@ services:
     environment:
       CO_SIM_FRAMEWORK_DIR: /workspace/co_sim_framework
       PYTHONPATH: /workspace/co_sim_framework
+      SUMO_HOME: /opt/sumo
       SUMOHOME: /opt/sumo
       DISPLAY: "${DISPLAY:-:0}"
       QT_X11_NO_MITSHM: "1"
@@ -257,7 +258,10 @@ services:
       CO_SIM_FRAMEWORK_DIR: /workspace/co_sim_framework
       PYTHONPATH: /workspace/co_sim_framework
       COSIFRA_WAIT_FOR_SERVICES: sumo:50051,airmobisim:50053,veins_server:50052,space_veins:50056,application:50055
-      COSIFRA_WAIT_TIMEOUT: "180"
+      # Override from the host on first runs, e.g. COSIFRA_WAIT_TIMEOUT=10800
+      # docker compose ... up -d - veins_server/space_veins can take well over
+      # 180s to finish their first-time compile (see README-Dashboard.md).
+      COSIFRA_WAIT_TIMEOUT: "${COSIFRA_WAIT_TIMEOUT:-180}"
     command:
       - sleep
       - infinity
