@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.DS_Store
+Thumbs.db
+# Locally baked coverage maps; the three shipped ones are tracked explicitly.
+coverage_cache/*.npz
+!coverage_cache/giuseppe17_train25.npz
+!coverage_cache/giuseppe17_vm5000s_FIXED.npz
+!coverage_cache/native.npz
+# Random Forest pickles are delivered out of band: too large for Git.
+*.pkl
+!checkpoints/**/policy_state.pkl

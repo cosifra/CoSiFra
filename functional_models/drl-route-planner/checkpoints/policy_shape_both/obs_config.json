@@ -1,0 +1,4 @@
+{
+  "obs_dim": 71,
+  "note": "Trained before the graph look-ahead features were added. env/obs_builder.py emits 79 by default; ROUTE_OBS_LEGACY71=1 drops graph_ahead_3/graph_ahead_5 and restores the 71-feature layout this policy expects. grpc_server.py reads this file and sets the variable automatically."
+}

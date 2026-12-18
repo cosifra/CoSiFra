@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.git/
+.gitignore
+*.md
+!README.md
+.venv/
+venv/
+.DS_Store
+Thumbs.db

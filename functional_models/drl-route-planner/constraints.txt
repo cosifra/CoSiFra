@@ -1,0 +1,64 @@
+# Exact dependency set resolved when this image was built and verified.
+#
+# requirements.txt pins only the direct dependencies; pip is free to pick any
+# compatible version of the ~40 transitive ones, so an identical Dockerfile can
+# produce a different environment months later. This file removes that drift:
+# what Pritom builds is what was tested here.
+#
+# torch is deliberately absent. The wheel installed on x86_64 is 2.5.1+cpu, and
+# that local version does not exist for arm64, so pinning it would break the
+# build on Apple Silicon. The Dockerfile installs torch==2.5.1 separately and
+# lets each platform resolve its own wheel.
+#
+# Regenerate after changing requirements.txt:
+#   docker run --rm <image> pip freeze | grep -v '^torch==' | sort > constraints.txt
+Farama-Notifications==0.0.6
+Jinja2==3.1.6
+MarkupSafe==3.0.3
+PyYAML==6.0.3
+absl-py==2.5.0
+annotated-types==0.8.0
+attrs==26.1.0
+certifi==2026.7.22
+charset-normalizer==3.5.1
+click==8.5.0
+cloudpickle==3.1.2
+dm-tree==0.1.10
+filelock==3.32.5
+fsspec==2026.7.0
+grpcio==1.83.1
+gymnasium==1.2.2
+idna==3.19
+joblib==1.6.0
+jsonschema-specifications==2025.9.1
+jsonschema==4.26.0
+lz4==4.4.5
+mpmath==1.3.0
+msgpack==1.2.2
+networkx==3.4.2
+numpy==2.2.6
+ormsgpack==1.12.2
+packaging==26.3
+pandas==2.3.3
+protobuf==6.33.6
+pyarrow==25.0.1
+pydantic==2.13.5
+pydantic_core==2.46.5
+python-dateutil==2.9.0.post0
+pytz==2026.3.post1
+ray==2.54.0
+referencing==0.37.0
+requests==2.34.2
+rpds-py==0.30.0
+scikit-learn==1.7.2
+scipy==1.15.3
+six==1.17.0
+sumolib==1.27.1
+sympy==1.13.1
+tensorboardX==2.6.5
+threadpoolctl==3.6.0
+typing-inspection==0.4.4
+typing_extensions==4.16.0
+tzdata==2026.3
+urllib3==2.7.0
+wrapt==2.4.0

@@ -13,6 +13,17 @@ For more information, visit:
 https://www.cms-labs.org/research/software/cosifra/
 
 
+## DRL-based Coverage-Aware Route Planning
+
+This branch extends CoSiFra with the DRL-based coverage-aware route planning Functional Model (FM), developed by Politecnico di Bari within the 6G-TWIN project.
+
+The FM supports connectivity-aware route planning for teleoperated vehicles and is exposed as a gRPC federate implementing the CoSiFra interface.
+
+The source code, trained policy, configuration files, deployment instructions and acceptance tests are available in the following directory:
+
+[DRL Route Planning FM – Source Code and Documentation](functional_models/drl-route-planner/)
+
+
 ## License
 
 This distribution includes both CoSiFra and a set of simulators that are ready to interact with the framework.
