@@ -1,0 +1,27 @@
+--- a/src/masterScenarioManager.py
++++ b/src/masterScenarioManager.py
+@@ -42,6 +42,7 @@
+ from .omnetppScenarioManager import OmnetppScenarioManager
+ from .spaceveinsScenarioManager import SpaceveinsScenarioManager
+ from .applicationScenarioManager import ApplicationScenarioManager
++from .uavPositionPlannerScenarioManager import UavPositionPlannerScenarioManager
+ from .federateConfigManager import FederateConfigManager, ConfigUpdateSettings
+ 
+ ROOT_DIR = Path(__file__).parent.parent.resolve()
+@@ -175,6 +176,8 @@
+                 manager = SpaceveinsScenarioManager(stub, federate_cfg)
+             elif name_lower == "application":
+                 manager = ApplicationScenarioManager(stub, federate_cfg)
++            elif name_lower == "uav_position_planner":
++                manager = UavPositionPlannerScenarioManager(stub, federate_cfg)
+             else:
+                 logWrapper.error(f"Unknown federate name '{name}'", True)
+                 sys.exit(f"Unknown federate name '{name}'")
+@@ -566,6 +569,7 @@
+ 
+         step_request = coSim_pb2.StepRequest()
+         step_request.proceed = True
++        step_request.simTime = Simulationparameter.stepLength * Simulationparameter.currentSimStep
+ 
+         selected_hosts = []
+         for vehicle_type in required_vehicle_types:

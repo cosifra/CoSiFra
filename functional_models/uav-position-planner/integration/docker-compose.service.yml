@@ -1,0 +1,26 @@
+# Service block to add under `services:` in CoSiFra's docker/docker-compose.yml.
+#
+# The FM image is self-contained (its Dockerfile generates the gRPC stubs from the
+# bundled coSim.proto), so the build context is the FM folder only.
+# Adjust the path if the FM folder is placed elsewhere.
+
+  # UAV position planner functional model
+  uav_position_planner:
+    build:
+      context: ../functional_models/uav-position-planner
+    container_name: uav_position_planner
+    expose:
+      - "50054"
+    # For host-side debugging, temporarily publish the port:
+    # ports:
+    #   - "127.0.0.1:50054:50054"
+    restart: "no"
+
+# Also, in the `cosifra:` service of the same file:
+#
+#   depends_on:
+#     ...
+#     - uav_position_planner
+#
+#   environment:
+#     COSIFRA_WAIT_FOR_SERVICES: sumo:50051,airmobisim:50053,veins_server:50052,space_veins:50056,application:50055,uav_position_planner:50054

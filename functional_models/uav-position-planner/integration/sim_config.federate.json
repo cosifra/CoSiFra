@@ -1,0 +1,15 @@
+{
+    "name": "uav_position_planner",
+    "configuration_file_dir": "uav_position_planner-config",
+    "run_args": [],
+    "types": ["mobility"],
+    "vehicle_types": ["UAV"],
+    "needs_vehicle_types": ["CAR"],
+    "communication_types": [],
+    "supported_requests": {},
+    "active": true,
+    "managed_externally": true,
+    "host": "uav_position_planner",
+    "port": 50054,
+    "notes": "Functional model: produces UAV positions from CAR positions. Must be listed before space_veins in 'federates' (stage-2 federates run in list order). If active, set airmobisim to inactive, or the middleware sees two UAV producers."
+}

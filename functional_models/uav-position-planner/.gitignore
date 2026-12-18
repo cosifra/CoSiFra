@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.DS_Store
+Thumbs.db
+# Generated from coSim.proto by compile_proto.sh (also done in the Docker build)
+protoc_generated/

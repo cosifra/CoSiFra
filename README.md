@@ -13,6 +13,18 @@ For more information, visit:
 https://www.cms-labs.org/research/software/cosifra/
 
 
+## 6G-TWIN – UAV Position Planning
+
+This branch provides the UAV Position Planning Functional Model (FM), developed by Université Bourgogne Europe (UBOU) within the 6G-TWIN project.
+
+The FM computes UAV positions based on vehicle locations and connectivity constraints to support network-assisted teleoperation.
+It is exposed as a gRPC federate implementing the CoSiFra interface.
+
+The source code, configuration files, standalone execution instructions, acceptance tests and CoSiFra integration guidelines are available in the following directory:
+
+[UAV Position Planning FM – Source Code and Documentation](functional_models/uav-position-planner/)
+
+
 ## License
 
 This distribution includes both CoSiFra and a set of simulators that are ready to interact with the framework.
